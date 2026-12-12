@@ -243,13 +243,13 @@ def validate(profile):
         return addr, gw, dns
 
 
-def apply(profile):
+def apply(profile, *, selected=None):
     static = validate(profile)
     iface = profile['iface']
     stop_dhcp(iface)
     run("ip", "link", "set", "dev", iface, "up")
     if profile.get("wireless"):
-        start_wifi(iface, dhcp=profile["mode"] == "dhcp")
+        start_wifi(iface, dhcp=profile["mode"] == "dhcp", selected=selected)
     if profile["mode"] == "static":
         addr, gw, dns = static
         run("ip", "-4", "addr", "flush", "dev", iface, "scope", "global")
@@ -284,7 +284,7 @@ def legacy_profile(iface):
     return dict(mode='dhcp', iface=fallback)
 
 
-def change(profile):
+def change(profile, *, selected=None):
     from sharing import check_firewall
     check_firewall()
     validate(profile)
@@ -295,13 +295,19 @@ def change(profile):
     else:
         old = json.loads(previous) if previous else legacy_profile(profile['iface'])
     try:
-        apply(profile)
+        if (old.get('wireless') and profile.get('wireless') and old['iface'] != profile['iface']
+                and wifi_process(old['iface'])):
+            stop_dhcp(old['iface'])
+            control(old['iface'], 'terminate')
+        apply(profile, selected=selected)
         save(PROFILE, json.dumps(profile))
         fallback.unlink(missing_ok=True)
     except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
         try:
             if profile['iface'] != old['iface']:
                 stop_dhcp(profile['iface'])
+                if profile.get('wireless') and wifi_process(profile['iface']):
+                    control(profile['iface'], 'terminate')
                 run('ip', '-4', 'addr', 'flush', 'dev', profile['iface'], 'scope', 'global')
             apply(old)
         finally:
@@ -318,9 +324,7 @@ def select_saved(ssid):
     networks = sorted(wifi_state().get('networks', []), key=lambda n: -int(n.get('priority', 0)))
     for index, net in enumerate(networks):
         if net['ssid'] == ssid:
-            write_wpa()
-            start_wifi(iface, selected=index)
-            save(PROFILE, json.dumps(dict(mode="dhcp", iface=iface, wireless=True)))
+            change(dict(mode="dhcp", iface=iface, wireless=True), selected=index)
             return
     raise ValueError(tr("Réseau Wi-Fi inconnu", "Unknown Wi-Fi network"))
 
@@ -511,6 +515,8 @@ def network(cmd, action, args):
     if action in ("", "status"):
         return wifi_status()
     if action == "scan":
+        from sharing import check_firewall
+        check_firewall()
         iface = radio()
         run("ip", "link", "set", iface, "up")
         for line in output("iw", "dev", iface, "scan").splitlines():
@@ -520,15 +526,21 @@ def network(cmd, action, args):
     mounted(CFG.parent)
     if action == 'adapter':
         require(len(args) == 1 and args[0] in radios(), 'Carte inconnue', 'Unknown adapter')
+        if not PROFILE.exists():
+            legacy_profile(args[0])
         data = wifi_state()
-        if radios() and radio() != args[0] and wifi_process(radio()):
-            stop_dhcp(radio())
-            control(radio(), 'terminate')
+        previous = WIFI.read_text() if WIFI.exists() else None
         data['iface'] = args[0]
-        save(WIFI, json.dumps(data))
-        if data.get('networks'):
-            apply(dict(mode='dhcp', iface=args[0], wireless=True))
-            save(PROFILE, json.dumps(dict(mode='dhcp', iface=args[0], wireless=True)))
+        try:
+            save(WIFI, json.dumps(data))
+            if data.get('networks'):
+                change(dict(mode='dhcp', iface=args[0], wireless=True))
+        except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
+            if previous is None:
+                WIFI.unlink(missing_ok=True)
+            else:
+                save(WIFI, previous)
+            raise
         return
     if action in ("disconnect", "forget"):
         if action == "forget":

@@ -80,6 +80,18 @@ for fault in ('route', 'save', 'legacy'):
             raise AssertionError('unsafe legacy Wi-Fi change')
         except ValueError as exc:
             assert 'Wi-Fi' in str(exc)
+        original_radio = net.radio
+        original_wpa = net.WPA.stat()
+        net.radio = lambda: prior['iface']
+        try:
+            net.select_saved('Home')
+            raise AssertionError('unsafe saved network selection')
+        except ValueError as exc:
+            assert 'Ancien profil Wi-Fi' in str(exc)
+            assert not net.PROFILE.exists()
+            assert net.WPA.stat().st_ino == original_wpa.st_ino
+        finally:
+            net.radio = original_radio
         net.save(net.PROFILE, original.decode())
         legacy.unlink()
     assert net.PROFILE.read_bytes() == original

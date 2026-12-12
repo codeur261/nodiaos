@@ -59,6 +59,20 @@ try:
 except ValueError:
     print('Missing policy refused')
 sharing.RULES = rules
+run('nft', '-f', rules)
+run('nft', 'chain', 'inet', 'iaos', 'input', '{ policy accept; }')
+try:
+    sharing.firewall(8080)
+    raise AssertionError('permissive policy accepted')
+except ValueError:
+    print('Permissive policy refused')
+run('nft', '-f', rules)
+run('nft', 'insert', 'rule', 'inet', 'iaos', 'input', 'accept')
+try:
+    sharing.check_firewall()
+    raise AssertionError('unconditional accept allowed')
+except ValueError:
+    print('Unexpected accept rule refused')
 for _ in range(2):
     run('nft', '-f', sharing.RULES)
 check(22)

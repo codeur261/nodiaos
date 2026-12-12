@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>IAOs · Nodia Studio</title>
+<style>
+body{color:#e5edf3;background:#12171c;font:1rem/1.55 system-ui;margin:2rem auto;padding:0 1rem;max-width:44rem}
+header{display:flex;align-items:center;gap:1rem} b{color:#ff625c;font: bold 1.6rem monospace}
+button,input,textarea{background:#202932;color:inherit;border:1px solid #798994;border-radius:.5rem;padding:.75rem;font:inherit}
+input,textarea{display:block;width:100%;box-sizing:border-box;margin:.4rem 0 1rem}button{cursor:pointer}
+button:disabled{opacity:.5}#send{background:#98e7cc;color:#132721;font-weight:bold}#lang{margin-left:auto}
+article{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #98e7cc;padding:.6rem 1rem;margin:1rem 0}
+article.user{border-color:#a0b8ff;background:#1a222b}
+</style>
+<header><b>\(=)/</b><h1>IAOs</h1>Nodia Studio<button id="lang">EN</button></header>
+<main>
+<label><span id="keyLabel"></span><input id="key" type="password" autocomplete="off" maxlength="64"></label>
+<section id="history" aria-live="polite"></section>
+<form>
+<label><span id="question"></span><textarea id="prompt" required rows="4"></textarea></label>
+<button id="send"></button> <button id="clear" type="button"></button>
+<p id="status" role="status"></p>
+</form>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let en = false, messages = [];
+const text = (fr, english) => en ? english : fr;
+function labels() {
+  document.documentElement.lang = en ? 'en' : 'fr';
+  el('lang').textContent = text('EN', 'FR');
+  el('keyLabel').textContent = text('Clé API (vide en mode local)', 'API key (leave blank in local mode)');
+  el('question').textContent = text('Message au modèle local', 'Message to the local model');
+  el('send').textContent = text('Envoyer', 'Send');
+  el('clear').textContent = text('Nouvelle conversation', 'New chat');
+}
+labels();
+el('lang').onclick = () => { en = !en; labels(); };
+el('clear').onclick = () => {
+  messages = [];
+  el('history').replaceChildren();
+  el('status').textContent = el('prompt').value = '';
+};
+document.querySelector('form').onsubmit = async event => {
+  event.preventDefault();
+  const content = el('prompt').value.trim();
+  if (!content || el('send').disabled) return;
+  const request = [...messages, {role:'user', content}];
+  const headers = {'Content-Type':'application/json'};
+  if (el('key').value) headers.Authorization = 'Bearer ' + el('key').value.trim();
+  el('send').disabled = el('clear').disabled = el('prompt').disabled = true;
+  el('status').textContent = text('Génération…', 'Generating…');
+  try {
+    const response = await fetch('/v1/chat/completions', {
+      method:'POST', headers, redirect:'error', body:JSON.stringify({messages:request, stream:false})
+    });
+    if (!response.ok) throw new Error(response.status === 401
+      ? text('Clé API refusée.', 'API key rejected.') : 'HTTP ' + response.status);
+    const reply = (await response.json()).choices[0].message;
+    if (typeof reply.content !== 'string') throw new Error(text('Réponse invalide', 'Invalid response'));
+    messages = [...request, {role:'assistant', content:reply.content}];
+    for (const item of messages.slice(-2)) {
+      const line = document.createElement('article');
+      line.className = item.role;
+      line.textContent = item.content;
+      el('history').append(line);
+    }
+    el('prompt').value = el('status').textContent = '';
+  } catch (error) {
+    el('status').textContent = error.message;
+  } finally {
+    el('send').disabled = el('clear').disabled = el('prompt').disabled = false;
+    el('prompt').focus();
+  }
+};
+</script>
+</html>

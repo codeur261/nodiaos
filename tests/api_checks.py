@@ -1,5 +1,6 @@
 """Offline TLS and API checks inside the disposable guest. No key in argv."""
 import json
+import socket
 from pathlib import Path
 import subprocess
 
@@ -26,10 +27,35 @@ def check(path, token, expected, body=None):
 
 
 check('/v1/models', None, 401)
+assert b'Nodia Studio' in check('/', None, 200)
+chat = {'messages': [{'role': 'user', 'content': 'Once'}], 'max_tokens': 3, 'stream': False}
+check('/v1/chat/completions', None, 401, chat)
+reply = json.loads(check('/v1/chat/completions', keys[0], 200, chat))
+assert reply['choices'][0]['message']['role'] == 'assistant'
+assert reply['usage']['completion_tokens'] == 3
+print('WEB_CHAT_OK')
 check('/metrics', 'invalid', 401)
 for key in keys:
     assert json.loads(check('/v1/models', key, 200))['data']
     result = json.loads(check('/v1/completions', key, 200,
                               {'prompt': 'Once', 'max_tokens': 2, 'temperature': 0}))
     assert result['usage']['completion_tokens'] == 2
+base = 'http://127.0.0.1:11434'
+check('/api/tags', None, 401)
+check('/api/tags', '0' * 64, 401)
+with socket.create_connection(('127.0.0.1', 11434)) as slow:
+    slow.sendall(b'GET /api/tags HTTP/1.1\r\nHost: localhost:11434\r\n')
+    slow.settimeout(8)
+    model = json.loads(check('/api/tags', keys[0], 200))['models'][0]['name']
+    slow.sendall(b'\r\n')
+    assert b'401' in slow.recv(128)
+assert json.loads(check('/api/ps', keys[1], 200))['models'][0]['model'] == model
+for stream in (False, True):
+    for path, fields in [('/api/generate', {'prompt': 'Once'}), ('/api/chat', {'messages': chat['messages']})]:
+        raw = check(path, keys[0], 200, dict(fields, stream=stream, model=model, options={'num_predict': 3}))
+        chunks = [json.loads(line) for line in raw.splitlines()]
+        assert chunks[-1]['done'] and all(not row['done'] for row in chunks[:-1])
+        assert (len(chunks) > 1) == stream
+        assert all(('message' if path == '/api/chat' else 'response') in row for row in chunks)
+print('OLLAMA_OK: tags, ps, generate, chat, stream true/false')
 print('HTTPS_KEYS_OK: untrusted certificate rejected; 401/200 and OpenAI completions')

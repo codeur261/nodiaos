@@ -96,3 +96,53 @@ dialogue. Les fichiers du disque sont conservés.
 
 En console : `model disk /dev/...`, `model list`, `model use disk:mon.gguf` ;
 puis `ai stop` et `model disk off` avant de débrancher le disque.
+
+## Discussion et clients OpenAI
+
+Après activation du modèle, `os → IA → Partage API → Discussion` vérifie
+la page du serveur. Pour y accéder depuis un poste de travail en conservant
+le mode local, ouvrir un tunnel avec le compte administrateur configuré :
+
+```sh
+ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 admin@ADRESSE_IAOS
+```
+
+Ouvrir `http://127.0.0.1:8080/`. La page garde la conversation dans
+l’onglet. « Nouvelle conversation » efface les messages. Adapter le port
+si nécessaire. Exemples pour le même tunnel local, sans clé :
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models
+```
+
+```python
+import json
+from urllib.request import Request, urlopen
+
+body = {"messages": [{"role": "user", "content": "Bonjour"}], "stream": False}
+request = Request("http://127.0.0.1:8080/v1/chat/completions",
+                  data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+with urlopen(request, timeout=120) as response:
+    print(json.load(response)["choices"][0]["message"]["content"])
+```
+
+Dans Open WebUI, ajouter une connexion de type OpenAI. Si le processus
+utilise le même réseau que le tunnel, la base est `http://127.0.0.1:8080/v1`.
+Depuis un autre poste ou un conteneur, utiliser une adresse joignable.
+En partage HTTPS, utiliser `https://ADRESSE_IAOS:8080/v1`, vérifier
+l’empreinte du certificat depuis la console, importer ce certificat sur
+le client et renseigner une clé propre à ce client.
+
+### Applications utilisant le protocole Ollama
+
+Dans `os → IA → Partage API`, activer la passerelle locale. Adresse :
+`http://127.0.0.1:11434`. Pour une application distante, utiliser un
+tunnel SSH sur le port 11434 comme ci-dessus. La passerelle sert uniquement
+le modèle actif du serveur IAOs. Elle ne télécharge pas de modèle.
+Si le partage LAN est actif, le client doit fournir la même authentification
+`Authorization: Bearer …` que pour l’API OpenAI.
+
+Routes prévues : `GET /api/tags`, `GET /api/ps`, `POST /api/generate`
+et `POST /api/chat` (texte, réponse unique ou flux JSON par ligne).
+Le port est réservé tant que la passerelle est activée. Pour le libérer,
+choisir « Désactiver la passerelle Ollama locale » dans le même menu.

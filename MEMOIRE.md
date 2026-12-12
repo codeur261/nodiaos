@@ -262,3 +262,49 @@
   Deux TZif hôte injectés, Paris choisi par menu et relu, IP absente câble
   débranché puis 10.0.2.15 et SSH après branchement QMP. Pas de preuve
   DNS/route DHCP ni du lien /etc/localtime définitif.
+
+### Discussion web et correctifs de la contre-revue
+
+- Page autonome servie par `llama-server --ui --path`. Recette : désactivation
+  explicite de l’acquisition d’assets HF et du build npm. Reconstruction
+  cible en attente. Firefox 146.0.1 isolé, `tests/web-chat.py` contre un
+  double HTTP, code 0 : FR/EN, 401, deux tours, HTML traité en texte,
+  remise à zéro. `logs/web-result.log` SHA256
+  `9be5a005964a7e61cb9137a43c95647a3c858a738b878ae21486b34b7482306d`.
+- `--api` QEMU trois boots code 0 avant ajout de la passerelle,
+  `logs/api-qemu.log` SHA256
+  `ec8ba6f95aeca09a01ace84e3edc6aeee008c95bdf90347450ff19a12607bc97`.
+  Menu Discussion, page HTTPS accessible sans clé, chat refusé sans clé,
+  trois tokens générés via `/v1/chat/completions` avec clé.
+- Revue : contrôle de la politique drop et du hook input ajouté. Essai
+  hôte avec politique accept injectée puis refusée, code 0, SHA256 du
+  `logs/firewall-result.log` `49fafe72bc45faaeb934874514982488642ac1ecdda992b513eb535cdb1057e4`.
+  Sélection Wi-Fi et changement de carte passent par `change()`.
+  `--network` code 0, `logs/network-qemu.log` SHA256
+  `ce093456d88ad242cc0ad4e258ab91e926b10f18764d67b7e4b89e23c13943c4`.
+  Test du refus avant mutation via sélection enregistrée, radio simulée
+  pour ce refus uniquement. Pas de migration automatique du Wi-Fi ancien.
+
+### T39 — passerelle locale, portée des essais
+
+- `api ollama on|off`, menu FR/EN, écoute 127.0.0.1:11434 sous `aios`,
+  démarrage optionnel S89gateway. Premier `--api` code 0, journal remplacé
+  `d2598e5bc4337f21a2b3b8384c31296beadcfc678448b56bf02d55d519ce1d2b`.
+- Objections GPT-6.1 traitées : quatre clients bornés, erreur NDJSON sans
+  second en-tête HTTP, comparaison de toute la chaîne d’entrée au fichier,
+  retrait de l’écriture WPA avant refus. Test hôte `tests/gateway-stream.py`
+  code 0, erreur puis déconnexion après un fragment, `logs/gateway-stream.log`
+  `b76fbf63b51eed7cd5f8e5509a17a77cd3600da23246761cae6661d3c0d05783`.
+  `tests/firewall.py` code 0 y compris accept général injecté sous policy
+  drop, `logs/firewall-result.log`
+  `0bf04321227a9bea29505d767a39f2a1d5c030ea5bf60defd98ef0a76fe48285`.
+  Vérifier la représentation des règles avec nft 1.1.7 cible.
+- `--network` et `--api` codes 0, trois boots chacun, mêmes limites de
+  fixture. SHA256 `logs/network-qemu.log`
+  `3f7c343df64c7190bb0c1d3ea74b15a9a3866198760ff8441e9e77a862b2078d`,
+  `logs/api-qemu.log`
+  `65ef6fdced43135f8b210a3b539bff5560b75e506f26d652349f72ace9c45eec`.
+  Deux occurrences de WEB_CHAT_OK et OLLAMA_OK : menu d’activation,
+  redémarrage, clé requise en partage, client lent, liste et modèle actif,
+  génération et chat avec/sans flux. Arrêt et fermeture du port testés.
+  Clients Ollama tiers et Open WebUI non testés.

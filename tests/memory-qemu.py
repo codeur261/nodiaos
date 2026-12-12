@@ -292,7 +292,9 @@ def boot(root, table, phase, log, password):
                     for label, keys in [('Choisissez', b'\r'), ('Modèles et serveur', b'+' * 19 + b'\r'),
                                         ('Local par défaut', b'+\r'), ('10.0.2.15', b'\r'),
                                         ('IPv4 du serveur', b'10.0.2.15\r'), ('[oui/non]', b'oui\r'),
-                                        ('pour revenir au menu', b'\r'), ('Local par défaut', b'\x1b'),
+                                        ('pour revenir au menu', b'\r'), ('Local par défaut', b'+' * 10 + b'\r'),
+                                        ('Interface web :', b'\r'), ('Local par défaut', b'+' * 11 + b'\r'),
+                                        ('ON http://127.0.0.1:11434', b'\r'), ('Local par défaut', b'\x1b'),
                                         ('Modèles et serveur', b'\x1b'), ('Choisissez', b'\x1b')]:
                         vm.expect_exact(label.encode(), timeout=45)
                         if label == 'pour revenir au menu':
@@ -301,6 +303,7 @@ def boot(root, table, phase, log, password):
                     vm.expect_exact(b'# ')
                     cmd('api key add', 'HTTP OK')
                 cmd('api status', 'https://127.0.0.1')
+                cmd('api ollama', 'ON http://127.0.0.1:11434')
                 cmd('api certificate', 'Fingerprint')
                 cmd('api test Once', 'tokens: 8')
                 context = ssl.create_default_context(cadata=subprocess.check_output(
@@ -353,6 +356,9 @@ def boot(root, table, phase, log, password):
                     print('Post-reboot 200 for replacement key', flush=True)
                     print('Post-reboot 401 for both revoked keys', flush=True)
                     cmd('api local', 'localhost')
+                    cmd('curl -fsS http://127.0.0.1:11434/api/tags', 'models')
+                    cmd('api ollama off', 'OFF')
+                    cmd('curl -fsS http://127.0.0.1:11434/api/tags', success=False)
                     cmd('test ! -e /run/nodia/api.pem && test ! -e /run/nodia/lan.key')
                     cmd('api test Once', 'tokens: 8')
                 else:

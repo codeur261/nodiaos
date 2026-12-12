@@ -271,7 +271,7 @@ def launch(action, args, candidate=None, *, attempt=0):
         if not vk:
             opts += ["--load-mode", "mmap"]
         opts += runtime_options(values, server=True)
-        opts += [*extra, "--host", bind, "--port", port]
+        opts += [*extra, "--host", bind, "--port", port, "--ui", "--path", "/usr/lib/nodia/web"]
         with open(os.open(LOG, os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_WRONLY, 0o640), "ab") as log:
             p = subprocess.Popen([SERVER, *opts], env=e, preexec_fn=isolate,
                                  start_new_session=True, stdin=subprocess.DEVNULL,
@@ -327,6 +327,9 @@ def wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra):
 
 
 def api(action, args):
+    if action == 'ollama':
+        from gateway import control
+        return control(args)
     if action in ("lan", "local", "key", "keys", "https", "certificate"):
         return sharing.configure(action, args)
     if action in ("start", "stop", "restart"):
@@ -360,7 +363,15 @@ def api(action, args):
     if (RUN / "lan.key").is_file():
         opts.extend(["-H", "@-"])
         auth = sharing.header()
-    if action == 'stats':
+    if action == 'web':
+        page = run(*opts, base + '/', stdout=subprocess.PIPE, input=auth)
+        require(b'Nodia Studio' in page.stdout, 'Interface indisponible', 'Interface unavailable')
+        print(tr('Interface web :', 'Web interface:'), base + '/')
+        if sharing.ACTIVE.exists():
+            print(tr('Depuis le LAN : remplacer 127.0.0.1 par l’IPv4 du serveur. Clé API requise.',
+                     'From the LAN: replace 127.0.0.1 with the server IPv4. API key required.'))
+            run('ip', '-br', '-4', 'addr')
+    elif action == 'stats':
         props = json.loads(subprocess.check_output([*opts, base + '/props'], input=auth))
         loaded = props['default_generation_settings']['n_ctx']
         print(f"context={loaded} x {props['total_slots']}")

@@ -70,6 +70,8 @@ def config(*, replace=None):
 
 
 def check_settings(values):
+    require(values['port'] != 11434 or not (CFG / 'ollama.enabled').exists(),
+            'Port 11434 réservé à la passerelle Ollama', 'Port 11434 reserved for the Ollama gateway')
     require(values['ubatch'] <= values['batch'], 'ubatch doit être ≤ batch', 'ubatch must be ≤ batch')
     require(values['kv-v'] == 'f16' or values['flash'] != 'off',
             'Le cache V quantifié exige Flash Attention', 'Quantized V cache requires Flash Attention')

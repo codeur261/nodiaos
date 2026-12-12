@@ -23,7 +23,15 @@ RULES = Path('/etc/nftables.conf')
 
 def check_firewall():
     require(RULES.is_file(), 'Pare-feu absent', 'Missing firewall')
-    run('/usr/sbin/nft', 'list', 'chain', 'inet', 'iaos', 'input', stdout=subprocess.DEVNULL)
+    chain = run('/usr/sbin/nft', 'list', 'chain', 'inet', 'iaos', 'input',
+                stdout=subprocess.PIPE, text=True).stdout
+    # Compare the immutable input chain, excluding the separate mutable port set.
+    def rules(text):
+        return [' '.join(line.split()) for line in text.split('chain input {', 1)[-1].split('}', 1)[0].splitlines()
+                if line.strip()]
+    require('chain input {' in chain and rules(chain) == rules(RULES.read_text())
+            and re.search(r'type filter hook input priority [^;]+;\s*policy drop;', chain),
+            'Politique de filtrage incorrecte', 'Invalid firewall policy')
 
 
 def firewall(port=None):

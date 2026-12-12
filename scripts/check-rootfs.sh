@@ -11,7 +11,8 @@ if grep -qx 'BR2_PACKAGE_LLAMACPP_VULKAN=y' "$out/.config"; then
 fi
 image="$out/images/aios/rootfs.squashfs"
 fail() { echo "Assemblage bloqué : $1" >&2; exit 1; }
-for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/share/zoneinfo/posix/Etc/UTC; do
+for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/share/zoneinfo/posix/Etc/UTC \
+            usr/lib/nodia/gateway.py etc/init.d/S89gateway; do
     unsquashfs -l "$image" "$path" | grep -Fxq "squashfs-root/$path" || fail "$path absent"
 done
 access=$(unsquashfs -lln "$image" usr/bin/sudo etc/sudoers etc/shadow)
@@ -20,7 +21,7 @@ for rule in '-rwsr-xr-x usr/bin/sudo' '-r--r----- etc/sudoers' '-rw------- etc/s
         '$1 == mode && $2 == "0/0" && $NF == path {found=1} END {exit !found}' ||
         fail "absence ou permissions : $rule"
 done
-for file in etc/sudoers etc/ssh/sshd_config etc/nftables.conf; do
+for file in etc/sudoers etc/ssh/sshd_config etc/nftables.conf usr/lib/nodia/web/index.html; do
     unsquashfs -cat "$image" "$file" | cmp - "board/aios/overlay/$file" ||
         fail "politique d’accès différente : $file"
 done
