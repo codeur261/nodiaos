@@ -26,17 +26,21 @@ OVERLAY = Path('board/aios/overlay')
 MIB = 1024**2
 PORT = 2287
 PROFILES = sys.argv[1:] == ['--profiles']
+VK_PLUGIN = os.getenv('QA_VK_PLUGIN') if PROFILES else None
 ACCESS = sys.argv[1:] == ['--access']
 NETWORK = sys.argv[1:] == ['--network']
 API = sys.argv[1:] == ['--api']
+SDK = sys.argv[1:] == ['--sdk']
+if SDK:
+    PORT = 2291
 if NETWORK:
     PORT = 2288
 elif PROFILES:
     PORT = 2289
 elif API:
     PORT = 2290
-if sys.argv[1:] and not (ACCESS or PROFILES or NETWORK or API):
-    sys.exit('usage: memory-qemu.py [--access|--network|--profiles|--api]')
+if sys.argv[1:] and not (ACCESS or PROFILES or NETWORK or API or SDK):
+    sys.exit('usage: memory-qemu.py [--access|--network|--profiles|--api|--sdk]')
 
 
 def run(*args, **kwargs):
@@ -79,6 +83,10 @@ def fixture(root):
         f.write('\ndef check_firewall(): pass\ndef firewall(port=None): pass\n')
     if PROFILES:
         shutil.copyfile('tests/parallel_requests.py', qa / 'usr/lib/nodia/parallel_requests.py')
+        if VK_PLUGIN:
+            engine = qa / 'usr/lib/nodia/engine.py'
+            engine.write_text(engine.read_text().replace(
+                'env = dict(PATH=', 'env = dict(GGML_BACKEND_PATH="/run/aios-slot/boot/libggml-vulkan.so", PATH='))
         # llama.cpp maps allocator details to level 4 (trace). Keep that
         # verbosity confined to this synthetic guest, never user prompts.
         with (qa / 'usr/lib/nodia/profiles.py').open('a') as f:
@@ -281,7 +289,7 @@ def boot(root, table, phase, log, password):
                 cmd('test -f /cfg/ssh/disabled && test ! -e /run/sshd.pid')
                 check_closed()
                 cmd('sshctl start')
-            if phase in ('default', 'profiles', 'network', 'api'):
+            if phase in ('default', 'profiles', 'network', 'api', 'sdk'):
                 cmd('sshctl import /cfg/test.pub')
             ssh(root)
             if API:
@@ -475,9 +483,35 @@ def boot(root, table, phase, log, password):
                     cmd('test ! -e /run/sshd.pid')
         listed = cmd('install-os list', '/dev/vdb')
         assert '/dev/vda' not in listed and '/dev/vdc' not in listed, listed
+        if SDK:
+            cmd('mount -o bind /data/sdk/opt/aios-sdk /opt/aios-sdk')
+            cmd('for driver in cc c++ clang clang++; do mount -o bind /data/sdk/usr/bin/$driver /usr/bin/$driver || break; done')
+            cmd('grep -q -- "-L/usr/lib" /usr/bin/cc')
+            vm.sendline(b'os')
+            for label, keys in [('Choisissez', b'+' * 8 + b'\r'),
+                                ('Applications et développement', b'++\r'),
+                                ('cc OK (42)', None), ('c++ OK (42)', None),
+                                ('pour revenir au menu', b'\r'),
+                                ('Applications et développement', b'\x1b'), ('Choisissez', b'\x1b')]:
+                vm.expect_exact(label.encode(), timeout=150)
+                if keys:
+                    vm.send(keys)
+            vm.expect_exact(b'# ')
+            cmd('dev --en help', 'compile, link')
+            print('SDK menu: native C and C++ linked and executed as nobody', flush=True)
         if phase == 'profiles':
+            if VK_PLUGIN:
+                cmd('python3 -I -c \'import ctypes; ctypes.CDLL("/run/aios-slot/boot/libggml-vulkan.so").ggml_backend_init\'')
+                cmd('test ! -e /dev/dri/renderD128')
             cmd('model disk /dev/vdd1', 'model list', answer='oui')
             cmd('model use disk:fixture.gguf', 'context=512 x 1')
+            if VK_PLUGIN:
+                cmd('grep libggml-vulkan.so /data/logs/llama-server.log')
+                cmd('grep -q libggml-vulkan.so /proc/$(pidof llama-server)/maps || '
+                    'grep -q "libggml-vulkan.so: ggml_backend_init returned NULL" /data/logs/llama-server.log')
+                cmd('api status', 'backend=cpu')
+                cmd('api test Once', 'tokens: 8')
+                print('Vulkan initialization attempted without GPU; CPU generation OK', flush=True)
             cmd('ai estimate', 'KV=0.12 MiB')
             cmd('ai set context 4096', 'Contexte maximal', False)
             cmd('ai set context 1024', 'context=1024 x 1')
@@ -667,7 +701,7 @@ def boot(root, table, phase, log, password):
         vm.close(force=True)
 
 
-name = 'api' if API else 'network' if NETWORK else 'access' if ACCESS else 'profiles' if PROFILES else 'memory'
+name = 'sdk' if SDK else 'api' if API else 'network' if NETWORK else 'access' if ACCESS else 'profiles' if PROFILES else 'memory'
 with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.log', 'wb') as log:
     root = Path(folder).resolve()
     fixture(root)
@@ -682,19 +716,35 @@ with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.
     for subdir in ['slot/boot', 'cfg/ssh', 'data', 'models']:
         (root / subdir).mkdir(parents=True)
     shutil.copyfile(BASE / 'rootfs.squashfs', root / 'slot/boot/rootfs.squashfs')
+    if VK_PLUGIN:
+        plugin = root / 'slot/boot/libggml-vulkan.so'
+        shutil.copyfile(VK_PLUGIN, plugin)
+        with plugin.open('rb') as f:
+            log.write(f'{plugin.name} {hashlib.file_digest(f, "sha256").hexdigest()}\n'.encode())
     run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', root / 'id')
     shutil.copyfile(root / 'id.pub', root / 'cfg/test.pub')
     if ACCESS:
         run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', root / 'legacy')
         shutil.copyfile(root / 'legacy.pub', root / 'cfg/ssh/authorized_keys')
     create(root / 'models/fixture.gguf')
+    ext4(root / 'small', replacement['WRONG'], root / 'data')
+    if SDK:
+        out = Path('output-cpu').resolve()
+        cc = out / 'host/bin/x86_64-buildroot-linux-gnu-gcc'
+        triple = subprocess.check_output([cc, '-dumpmachine'], text=True).strip()
+        version = (out / 'staging/usr/bin/clang').resolve().name.removeprefix('clang-')
+        run('package/aios-native-sdk/files/install-sdk', root / 'data/sdk', out / 'staging',
+            out / 'host', cc, triple, version)
+        for path in sorted(Path('package/aios-native-sdk/files').iterdir()):
+            log.write(f'{path} {hashlib.sha256(path.read_bytes()).hexdigest()}\n'.encode())
     for part, source in [('SYS_A', 'slot'), ('CFG', 'cfg'), ('DATA', 'data')]:
         ext4(root / 'system', table[part], root / source)
     ext4(root / 'library', extra['LIBRARY'], root / 'models')
-    ext4(root / 'small', replacement['WRONG'], root / 'data')
     phases = ('profiles', 'profile-reboot') if PROFILES else ('default', 'recovered', 'resized', 'live')
     if ACCESS:
         phases = ('access', 'access-reboot', 'access-disabled')
+    if SDK:
+        phases = ('sdk',)
     if NETWORK:
         phases = ('network', 'network-reboot', 'network-fallback')
     if API:

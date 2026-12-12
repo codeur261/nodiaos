@@ -5,4 +5,5 @@ if [ '@DRIVER@' = clang++ ]; then
 		-isystem "$sdk/include-c++/@TRIPLE@" -isystem "$sdk/include-c++/backward" "$@"
 fi
 exec "$sdk/bin/@DRIVER@" --target=@TRIPLE@ --sysroot="$sdk/sysroot" \
-	--gcc-install-dir="$sdk/lib/gcc/@TRIPLE@/@GCC_VERSION@" -B/usr/bin "$@"
+	--gcc-install-dir="$sdk/lib/gcc/@TRIPLE@/@GCC_VERSION@" -B/usr/bin "$@" \
+	-L"$sdk/sysroot/usr/lib" -L"$sdk/sysroot/lib" -L/usr/lib -L/lib

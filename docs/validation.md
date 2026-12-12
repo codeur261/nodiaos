@@ -21,6 +21,8 @@ artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
 | `--api` (T39) | Menu Discussion, HTTPS et chat OpenAI, passerelle 11434 locale, flux, redémarrage et arrêt | Client curl, pas de client tiers |
 | `tests/web-chat.py` | Firefox FR/EN, erreur de clé, deux messages, texte HTML littéral et remise à zéro | Serveur HTTP de test sur boucle locale |
 | `tests/gateway-stream.py` | Erreur et déconnexion pendant le flux sans corruption du NDJSON | Amont simulé |
+| `--sdk` | Menu FR, pilotes `cc` et `c++`, deux résultats 42, aide EN | SDK et pilotes reconstruits sur DATA puis montés dans la VM |
+| `tests/native-sdk.sh` | C/libm, C++17, threads, exception, OpenSSL et zlib | Noyau hôte, outils et bibliothèques cibles |
 
 La fixture QEMU neutralise les appels nft car l’ancien noyau n’a pas
 NF_TABLES. Refaire les contrôles avec le vrai S35nftables, vérifier le
@@ -83,6 +85,17 @@ avec récupération des réglages et de la clé SSH (`logs/inference-qemu.log`).
 - [ ] Audit `audit-isa.sh`.
 
 ## D — Vulkan
+
+Le module de développement est compilé séparément. Essai isolé sans GPU :
+
+```sh
+python3 tests/native-backend.py --plugin output-cpu/build/llamacpp-v1.1.1/bin/libggml-vulkan.so
+```
+
+Ajouter `--intel` depuis une session ayant accès au nœud de rendu pour
+exiger une énumération Intel, des couches réellement déportées et deux
+mesures. L’essai emploie le noyau hôte et le `target` Buildroot ; il ne
+remplace pas un démarrage de l’image IAOs sur le PC.
 
 - [ ] host-shaderc (glslc) fourni par l'arbre externe.
 - [ ] Mesa ANV/RADV + Vulkan Loader compilés (coût LLVM mesuré).

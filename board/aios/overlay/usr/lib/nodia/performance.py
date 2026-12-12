@@ -20,7 +20,9 @@ def fingerprint(values, gpu):
     cpu = Path('/proc/cpuinfo').read_text().split('\n\n')[0]
     cpu = [line for line in cpu.splitlines() if line.startswith(('model name', 'flags', 'microcode'))]
     versions = {}
-    for pattern in ('bin/llama-bench', 'bin/llama-server', 'lib/libggml*.so*', 'lib/libvulkan*.so*'):
+    for pattern in ('bin/llama-bench', 'bin/llama-server', 'bin/libggml*.so*',
+                    'lib/libllama*.so*', 'lib/libggml*.so*', 'lib/libvulkan*.so*',
+                    'share/vulkan/icd.d/*.json'):
         for path in sorted(Path('/usr').glob(pattern)):
             target = path.resolve()
             if str(target) not in versions:

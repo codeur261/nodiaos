@@ -308,3 +308,61 @@
   redémarrage, clé requise en partage, client lent, liste et modèle actif,
   génération et chat avec/sans flux. Arrêt et fermeture du port testés.
   Clients Ollama tiers et Open WebUI non testés.
+
+### E1 — première édition de liens du backend Vulkan
+
+- Reprise incrémentale hors ligne, CMake de `output-cpu/host/bin`, cible
+  `ggml-vulkan` seule, deux tâches. `logs/vk-backend.status` 0 ; journal
+  SHA256 `5d1d600f4f327b9eb264a2620623fab341920d5a437d5b00eb7aff1f45cbf0fd`.
+  `output-cpu/build/llamacpp-v1.1.1/bin/libggml-vulkan.so` : ELF x86-64,
+  33 004 696 octets non dépouillé, SHA256
+  `50dce6d20335c9f795fc6a725846f8401aac350f1b7e88664bfd9a9c03814b39`.
+  Export `ggml_backend_init`, dépendances dont libvulkan.so.1. Pas
+  d’installation dans le target ni de nouveau SquashFS.
+- Deux essais `vulkaninfo --summary` du target en espace isolé : code 1,
+  `logs/intel-summary.log`, `logs/intel-dri.log`, refus d’accès au renderD128.
+  ACL de session lightdm, pas aheshman. Aucun changement de permissions.
+- Premier montage du module sur target en lecture seule impossible. Corrigé
+  par montages temporaires privés dans /tmp de bwrap. `tests/native-backend.py`
+  avec `--plugin` code 0 ; `logs/native-cpu.log` SHA256
+  `b873fa2e8af2638b6c86873b8758ffa95aac15842710aca5e500621f2c55de22`.
+  `dlopen` par Python cible, CPU Haswell avec GGUF synthétique, refus de
+  `-dev Vulkan0` code 1 sans nœud de rendu. Ne mesure pas le GPU.
+- Le cache de comparaison inclut maintenant les greffons sous `/usr/bin`,
+  les bibliothèques llama et les ICD. Premier `--profiles` avec
+  `QA_VK_PLUGIN` : échec 1 en exigeant le maintien du mapping sur VM sans
+  GPU. Vérifier l’éventuel refus d’initialisation dans la trace du serveur.
+- Contre-essai `QA_VK_PLUGIN=output-cpu/build/llamacpp-v1.1.1/bin/libggml-vulkan.so
+  python3 tests/memory-qemu.py --profiles` code 0 ; module injecté via
+  `GGML_BACKEND_PATH` depuis SYS_A jetable. `logs/profiles-qemu.log`
+  `448486c486ceca744705bf5878e81c2093cf59c0abd9099654f05fe85e6cfb17` :
+  `ggml_backend_init returned NULL` sans GPU, génération CPU de 8 tokens,
+  T24/T37/T40 réussis. Aucun déport GPU démontré.
+
+### C1 — compilation et exécution natives
+
+- Échec réel de l’ancien SDK : `/usr/lib64/libc_nonshared.a` absent, puis
+  `-lpthread` non résolu. Recette corrigée avec les archives de liaison glibc,
+  dépendances OpenSSL et zlib et recherche dans les bibliothèques du système.
+  Le motif `libc*.so*` copiait également libclang plusieurs fois ; resserré.
+- `tests/native-sdk.sh`, code 0 dans bwrap avec target Buildroot et SDK
+  reconstruit séparément. C/libm, C++17/thread/exception, OpenSSL et zlib
+  compilés, liés et exécutés. Versions Node, npm, Git et Python affichées.
+  `logs/native-sdk-libs.log` SHA256
+  `27a45a7542296437341f76c2fad19c75e5ff15edaddbec43d14a5127725e43af`.
+- `--sdk` : premier peuplement du disque témoin 128 Mio trop petit (1),
+  ordre corrigé. Dernière fixture : montage sur l’ancien SquashFS du SDK
+  généré par `install-sdk` sur DATA et des quatre pilotes. Revue GPT-6.1
+  pendant le démarrage, puis code final 0 et marqueurs `cc OK (42)` et
+  `c++ OK (42)` vérifiés. `logs/sdk-qemu.log` SHA256
+  `b77decc8404a54877bfb23c2f781259a524b584eae5333aaa9c579fa1679b283`.
+  Parcours du menu français, exécution sous nobody, aide anglaise. Refaire
+  sur image finale sans injection ; installation des sources encore à faire.
+
+### Pré-inventaire hors gel
+
+- `show-info` Full, comparaison à `dl/`, puis HEAD uniquement : libmnl,
+  libnftnl, nftables, sudo, Links, tzcode et tzdata, 14 553 805 octets au
+  total. `logs/preflight-head.json` et `logs/tzdata-mirror-head.log` après
+  délai IANA. Aucun corps d’archive téléchargé. Ce total ne couvre pas
+  les futurs ajouts de paquets ; accord requis avant transfert.

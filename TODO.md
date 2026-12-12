@@ -12,7 +12,7 @@ Une case de développement cochée n’est pas une certification des images fina
 | 3.5 Réseau, Wi-Fi, SSH | Partiel | Administration testée en VM hors sudo ; profils réseau en cours |
 | 3.2 Matériel et démarrage | À suivre | H1–H13 |
 | 3.6 Installation Live et par IP | À suivre | I1–I8 |
-| 3.7 SDK et installateur automatique de sources | À suivre | C1–C11, sans commande manuelle |
+| 3.7 SDK et installateur automatique de sources | Partiel | C1 testé en développement ; C2–C11 à poursuivre |
 | 3.8 Mise à jour et récupération | À suivre | U1–U8 |
 | 3.9–3.10 Menu, documentation, confidentialité | À suivre | X1–X4, Z1–Z4 |
 | 3.11 Gel et sources | En attente | Chiffrer les ajouts avant le GO téléchargement |
@@ -46,7 +46,8 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [ ] E15 : statistiques et KV estimé affichés ; contrôler le débit sous charge et la mémoire réelle.
 - [x] T24 sur CPU : deux relances (3 et 10 s) avec génération après chacune, arrêt au troisième échec et annulation manuelle. Après OOM, maintien du shell SSH admin PID 302, aucune relance.
 - [x] T40 sur CPU : menu Optimiser, mesures llama-bench, profil écrit puis cache réutilisé au lancement.
-- [ ] E1–E3 : produire le backend Vulkan et mesurer la comparaison et le repli sur GPU réel.
+- [x] E1 développement : compilation isolée `ggml-vulkan`, résolution dynamique du module dans l’espace utilisateur cible et benchmark CPU sans périphérique de rendu.
+- [ ] E1–E3 : intégrer le backend au SquashFS final, mesurer la comparaison et le repli sur GPU réel. Accès Intel bloqué par les droits du périphérique de rendu.
 - [x] T24 complément : diagnostic du superviseur et récupération après échec de la première relance.
 - [x] E14 partiel : menu HTTPS, contrôle du certificat, deux clés, réponses OpenAI, révocation individuelle puis rotation ; les deux anciennes clés reçoivent 401 après redémarrage.
 - [x] E14 développement : chat web bilingue et endpoint OpenAI testés séparément (Firefox isolé puis moteur QEMU). Exemples dans [installation](docs/installation.md#discussion-et-clients-openai).
@@ -65,3 +66,9 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] N1 en VM : démarrage câble débranché, rétablissement du lien par QMP, adresse DHCP puis SSH sans intervention dans l’invité.
 - [x] N9 en VM : choix de Paris au menu, refus d’un chemin invalide et persistance après redémarrage avec deux fichiers TZif de test.
 - [ ] N1–N5, N7–N10 : DNS et route DHCP, association et migration Wi-Fi, portail, installation, pare-feu et tzdata cibles, nom local, administration distante.
+
+## 3.7 — Applications
+
+- [x] C1 développement : menu Applications → Tester C/C++, compilation, liaison et exécution de deux exemples sous `nobody` dans QEMU. Threads, exceptions et bibliothèques OpenSSL/zlib testés séparément sur l’hôte avec le SDK cible isolé.
+- [ ] Refaire sans injection sur l’image finale ; vérifier les autres en-têtes et outils de construction.
+- [ ] C2–C11 : installation automatique de sources, isolation, gestion des versions, services et essais de bout en bout.

@@ -47,8 +47,9 @@ USAGE = {
     "usb": ("Support amovible en lecture seule", "Read-only removable media",
             "usb list | mount /dev/sdb1 | eject   (/run/usb)"),
     "disk": ("Stockage", "Storage", "disk list | usage"),
-    "dev": ("Outils disponibles et projets persistants", "Available tools and persistent projects",
-            "dev status | new python|node|cpp NAME"),
+    "dev": ("os → Applications → Tester C/C++ : compiler, lier et exécuter deux exemples hors ligne.",
+            "os → Applications → Test C/C++: compile, link and run two offline examples.",
+            "dev status | test | new python|node|cpp NAME"),
     "install-os": ("Installation sur un disque vide ou à effacer", "Install to a blank or erasable disk",
                    "install-os list | install-os /dev/vdb"),
     "update": ("Mise à jour signée et démarrage unique", "Signed update and one-time trial",
@@ -147,6 +148,34 @@ def monitor(once):
         time.sleep(2)
 
 
+def test_sdk():
+    import pwd
+    import tempfile
+    account = pwd.getpwnam('nobody') if os.geteuid() == 0 else None
+    with tempfile.TemporaryDirectory(dir='/tmp') as folder:
+        opts = dict(cwd=folder, env=dict(HOME=folder, PATH='/usr/bin:/bin', TMPDIR=folder),
+                    timeout=120, stdin=subprocess.DEVNULL)
+        if account:
+            os.chown(folder, account.pw_uid, account.pw_gid)
+            opts.update(user=account.pw_uid, group=account.pw_gid, extra_groups=[])
+        for driver, file, source, flags in (
+            ('cc', 'test.c', '#include <stdio.h>\n#include <math.h>\n'
+             'int main(int n,char **v){printf("%.0f\\n",sqrt(1763.0+n));}\n', ['-lm']),
+            ('c++', 'test.cpp', '#include <iostream>\n#include <thread>\n'
+             'int main(){int n=0; std::thread t([&]{n=42;}); t.join(); std::cout<<n<<"\\n";}\n',
+             ['-std=c++17', '-pthread'])):
+            # The test only compiles these built-in sources, never user files.
+            path = Path(folder) / file
+            with path.open('x') as out:
+                out.write(source)
+                os.fchmod(out.fileno(), 0o644)
+            print(driver, tr('compilation…', 'compiling…'), flush=True)
+            run(driver, file, *flags, '-o', file + '.out', **opts)
+            result = run('./' + file + '.out', stdout=subprocess.PIPE, **opts)
+            require(result.stdout.strip() == b'42', 'Résultat incorrect', 'Incorrect result')
+            print(driver, 'OK (42)', flush=True)
+
+
 def system(cmd, action, args):
     if cmd == "ram" and action == "swap":
         from disk_swap import configure
@@ -206,6 +235,8 @@ def system(cmd, action, args):
         else:
             help_for(cmd)
     elif cmd == "dev":
+        if action == 'test':
+            return test_sdk()
         if action in ("", "status"):
             for tool in ("python3", "node", "npm", "git", "clang", "clang++", "make"):
                 print(tool, shutil.which(tool) or "-")

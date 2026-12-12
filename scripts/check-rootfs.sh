@@ -12,7 +12,8 @@ fi
 image="$out/images/aios/rootfs.squashfs"
 fail() { echo "Assemblage bloqué : $1" >&2; exit 1; }
 for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/share/zoneinfo/posix/Etc/UTC \
-            usr/lib/nodia/gateway.py etc/init.d/S89gateway; do
+            usr/lib/nodia/gateway.py etc/init.d/S89gateway opt/aios-sdk/sysroot/usr/lib/libc_nonshared.a \
+            opt/aios-sdk/sysroot/usr/lib/libpthread.a; do
     unsquashfs -l "$image" "$path" | grep -Fxq "squashfs-root/$path" || fail "$path absent"
 done
 access=$(unsquashfs -lln "$image" usr/bin/sudo etc/sudoers etc/shadow)

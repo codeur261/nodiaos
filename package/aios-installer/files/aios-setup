@@ -326,6 +326,20 @@ swap_menu() {
 	console_run ram "--$lang" swap "$size" "$tuning" "$zram"
 }
 
+applications_menu() {
+	while op=$(dialog --stdout --no-tags --title Applications \
+		--menu "$(text 'Applications and development' 'Applications et développement')" 14 72 6 \
+		list "$(text 'Installed applications' 'Applications installées')" \
+		status "$(text 'Development tools' 'Outils de développement')" \
+		test "$(text 'Test C/C++ compilation and execution' 'Tester C/C++ : compilation et exécution')"); do
+		case "$op" in
+			list) report Applications aios-pkg list-installed ;;
+			status) report Applications dev "--$lang" status ;;
+			test) console_run dev "--$lang" test ;;
+		esac
+	done
+}
+
 while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 	--title "$(text 'AIOS setup' 'Configuration AIOS')" \
 	--cancel-label "$(text 'Exit' 'Quitter')" \
@@ -338,7 +352,7 @@ while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 	network "$(text 'Network and Wi-Fi' 'Réseau et Wi-Fi')" \
 	ssh "$(text 'Administration and SSH' 'Administration et SSH')" \
 	models "$(text 'Local models and free space' 'Modèles locaux et espace libre')" \
-	packages "$(text 'Installed applications' 'Applications installées')" \
+	packages "$(text 'Applications and development' 'Applications et développement')" \
 	language "$(text 'Switch to French' 'Passer en anglais')"); do
 	case "$choice" in
 		ai) ai_menu ;;
@@ -349,7 +363,7 @@ while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 		network) network_menu ;;
 		ssh) ssh_menu ;;
 		models) report "$(text 'Models' 'Modèles')" model_report ;;
-		packages) report "$(text 'Applications' 'Applications')" aios-pkg list-installed ;;
+		packages) applications_menu ;;
 		language)
 			if [ "$lang" = fr ]; then lang=en; else lang=fr; fi
 			AIOS_LANG=$lang

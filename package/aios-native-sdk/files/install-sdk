@@ -23,20 +23,25 @@ ln -sfn clang "$sdk/bin/clang++"
 mkdir -p "$sdk/lib/clang" "$sdk/lib/gcc/$triple/$gcc_version" \
 	"$sysroot/usr/include" "$sysroot/usr/lib" "$sysroot/lib"
 cp -a "$staging/usr/lib/clang/$clang_version" "$sdk/lib/clang/"
-cp -aL "$cxx_headers" "$sdk/include-c++"
+mkdir -p "$sdk/include-c++" "$target/usr/bin"
+cp -aL "$cxx_headers/." "$sdk/include-c++/"
 cp -aL "$gcc_lib" "$gcc_dir"/crt*.o "$sdk/lib/gcc/$triple/$gcc_version/"
 cp -aL "$staging/usr/include/." "$sysroot/usr/include/"
 
 # Keep headers and link-time files outside /usr so Buildroot's target
 # finalization does not remove them. Use the image's shared libraries at runtime.
 for dir in lib usr/lib; do
-	for file in "$staging/$dir"/{*.o,libc*.so*,libm*.so*,libdl*.so*,libpthread*.so*,librt*.so*,libgcc_s.so*,libstdc++.so*,ld-linux*.so*}; do
+	for file in "$staging/$dir"/{*.o,libc.so*,libm.so*,libmvec.so*,libdl.so*,libpthread.so*,librt.so*,libgcc_s.so*,libstdc++.so*,ld-linux*.so*}; do
 		[ -f "$file" ] || continue
 		cp -L "$file" "$sysroot/$dir/"
 	done
 done
 ln -sfn lib "$sysroot/lib64"
 ln -sfn lib "$sysroot/usr/lib64"
+# glibc's libc.so is a linker script. Dynamic executables also need this
+# archive, which Buildroot removes from /usr/lib during target-finalize.
+# Since glibc 2.34 the former separate libraries still supply link stubs.
+install -m 0644 "$staging/usr/lib/"lib{c_nonshared,pthread,dl,rt,util,anl}.a "$sysroot/usr/lib/"
 
 for driver in clang clang++ cc c++; do
 	mode=clang
