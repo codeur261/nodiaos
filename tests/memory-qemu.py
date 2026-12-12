@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import pexpect
 from fixture_gguf import create
@@ -18,6 +19,7 @@ BASE = Path('output-cpu/images/aios')
 OVERLAY = Path('board/aios/overlay')
 MIB = 1024**2
 PORT = 2287
+PROFILES = sys.argv[1:] == ['--profiles']
 
 
 def run(*args, **kwargs):
@@ -55,6 +57,12 @@ def fixture(root):
     shutil.copytree('output-cpu/target/etc/init.d', qa / 'etc/init.d', symlinks=True)
     shutil.copytree(OVERLAY / 'etc/init.d', qa / 'etc/init.d', dirs_exist_ok=True)
     shutil.copytree(OVERLAY / 'usr/lib/nodia', qa / 'usr/lib/nodia', ignore=shutil.ignore_patterns('__pycache__'))
+    if PROFILES:
+        # llama.cpp maps allocator details to level 4 (trace). Keep that
+        # verbosity confined to this synthetic guest, never user prompts.
+        with (qa / 'usr/lib/nodia/profiles.py').open('a') as f:
+            f.write('\n_base_options = options\ndef options(values, *, server):\n'
+                    '    return _base_options(values, server=server) + ["--verbosity", "4"]\n')
     shutil.copyfile('tests/memory_faults.py', qa / 'usr/lib/nodia/memory_faults.py')
     for name, src in zip(mounts[2:], [OVERLAY / 'usr/bin/nodia', 'package/aios-installer/files/aios-setup']):
         dest = qa / name[1:]
@@ -120,16 +128,41 @@ def boot(root, table, phase, log):
             cmd('test $(wc -l </proc/swaps) -eq 1')
             cmd('ram swap 1 50', 'installation', False)
         else:
-            gib = 16 if phase in ('default', 'recovered') else 2
+            gib = 2 if phase == 'resized' else 16
             cmd('cat /proc/swaps', '/data/.aios-swap')
             cmd('python3 -I -c \'import os;s=os.stat("/data/.aios-swap");print(s.st_size,oct(s.st_mode&511))\'',
                 f'{gib * 1024 * MIB} 0o600')
             cmd('cat /proc/sys/vm/swappiness', '60' if gib == 16 else '35')
-            if phase == 'default':
+            if phase in ('default', 'profiles'):
                 cmd('sshctl import /cfg/test.pub')
             ssh(root)
         listed = cmd('install-os list', '/dev/vdb')
         assert '/dev/vda' not in listed and '/dev/vdc' not in listed, listed
+        if phase == 'profiles':
+            cmd('model disk /dev/vdd1', 'model list', answer='oui')
+            cmd('model use disk:fixture.gguf', 'context=512 x 1')
+            cmd('ai estimate', 'KV=0.12 MiB')
+            cmd('ai set context 4096', 'Contexte maximal', False)
+            cmd('ai set context 1024', 'context=1024 x 1')
+            cmd('ai set parallel 2', 'context=1024 x 2')
+            cmd('ai set flash on', 'HTTP OK')
+            for fmt in ['f16', 'q8_0', 'q4_0']:
+                cmd('ai set kv ' + fmt)
+                cmd('api test Once', 'tokens: 8')
+                logline = cmd("grep 'cells, .*K (' /data/logs/llama-server.log | tail -1")
+                assert f'K ({fmt})' in logline and f'V ({fmt})' in logline, logline
+                print('KV actual:', fmt, flush=True)
+            cmd('ai set flash off', 'exige Flash Attention', False)
+            cmd('ai set backend vulkan', 'Retour aux réglages', False)
+            cmd('api test Once', 'tokens: 8')
+            cmd('ai profile', '"parallel": 2')
+            cmd('ai stop')
+        if phase == 'profile-reboot':
+            cmd('api test Once', 'tokens: 8')
+            cmd('ai profile', '"kv-v": "q4_0"')
+            cmd('ai reset', 'context=512 x 1')
+            cmd('api test Once', 'tokens: 8')
+            cmd('ai stop')
         if phase == 'default':
             cmd('ram swap 0 60', '1–256', False)
             cmd('ram swap 256 60', 'insuffisant', False)
@@ -175,18 +208,22 @@ def boot(root, table, phase, log):
             cmd('api test Once', 'tokens: 8')
             cmd('test ! -e /data/.aios-swap.next')
             cmd('test "$(pidof llama-server)" = "$(cat /sys/fs/cgroup/nodia/cgroup.procs)"')
-            remote = pexpect.spawn('ssh', [*ssh_args(root), 'sh'], timeout=30)
+            remote = pexpect.spawn('ssh', ['-T', *ssh_args(root), 'sh'], timeout=30, echo=False)
+            remote.logfile_read = log
             try:
-                remote.sendline(b'echo SSH_BEFORE_OOM')
-                remote.expect_exact(b'SSH_BEFORE_OOM')
+                remote.sendline(b'printf "avant:%s:%s\\n" "$(id -un)" "$$"')
+                remote.expect(rb'avant:aios:([0-9]+)\r?\n')
+                shell_pid = remote.match[1]
                 cmd('echo 0 >/sys/fs/cgroup/nodia/memory.swap.max')
                 cmd('echo 1048576 >/sys/fs/cgroup/nodia/memory.max')
                 cmd('cat /sys/fs/cgroup/nodia/memory.events', 'oom_group_kill 1')
                 cmd('grep -q "^populated 0" /sys/fs/cgroup/nodia/cgroup.events')
-                remote.sendline(b'echo SSH_AFTER_OOM; exit')
-                remote.expect_exact(b'SSH_AFTER_OOM')
+                remote.sendline(b'printf "apres:%s:%s\\n" "$(id -un)" "$$"; exit 0')
+                remote.expect(rb'apres:aios:' + shell_pid + rb'\r?\n')
                 remote.expect(pexpect.EOF)
-                print('llama-server OOM: same SSH session survived', flush=True)
+                remote.close()
+                assert remote.exitstatus == 0 and remote.signalstatus is None
+                print('llama-server OOM: SSH remote PID', shell_pid.decode(), 'unchanged, rc=0', flush=True)
             finally:
                 remote.close(force=True)
             cmd('ai status', 'Serveur au repos')
@@ -211,7 +248,8 @@ def boot(root, table, phase, log):
         vm.close(force=True)
 
 
-with tempfile.TemporaryDirectory(dir='work') as folder, open('logs/memory-qemu.log', 'wb') as log:
+name = 'profiles' if PROFILES else 'memory'
+with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.log', 'wb') as log:
     root = Path(folder).resolve()
     fixture(root)
     for path in [BASE / 'vmlinuz', BASE / 'rootfs.squashfs', root / 'fixture.gz']:
@@ -232,5 +270,6 @@ with tempfile.TemporaryDirectory(dir='work') as folder, open('logs/memory-qemu.l
         ext4(root / 'system', table[part], root / source)
     ext4(root / 'library', extra['LIBRARY'], root / 'models')
     ext4(root / 'small', replacement['WRONG'], root / 'data')
-    for phase in ('default', 'recovered', 'resized', 'live'):
+    phases = ('profiles', 'profile-reboot') if PROFILES else ('default', 'recovered', 'resized', 'live')
+    for phase in phases:
         boot(root, table, phase, log)

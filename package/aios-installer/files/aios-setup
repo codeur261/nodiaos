@@ -80,7 +80,11 @@ ai_menu() {
 		disk "$(text 'Second model disk (read-only)' 'Second disque de modèles (lecture seule)')" \
 		use "$(text 'Select a model' 'Choisir le modèle actif')" \
 		config "$(text 'View settings' 'Voir les réglages')" \
-		set "$(text 'Change settings' 'Modifier les réglages')" \
+		set "$(text 'Settings: context, threads, RAM' 'Paramètres : contexte, threads, RAM')" \
+		advanced "$(text 'Advanced: KV, parallel requests, generation' 'Avancés : KV, requêtes parallèles, génération')" \
+		estimate "$(text 'Estimate memory and KV' 'Estimer la mémoire et le KV')" \
+		profile "$(text 'Show profiles' 'Voir les profils')" \
+		reset "$(text 'Reset profile' 'Réinitialiser le profil')" \
 		start "$(text 'Start server' 'Démarrer le serveur')" \
 		status "$(text 'Server status' 'État du serveur')" \
 		stop "$(text 'Stop server' 'Arrêter le serveur')" \
@@ -100,9 +104,22 @@ ai_menu() {
 				arg=$(dialog --stdout --inputbox "$(text 'Model ID, filename or import path' \
 					'Identifiant, fichier ou chemin à importer')" 9 68) || continue
 				console_run model "--$lang" "$action" "$arg" ;;
-			set)
-				key=$(dialog --stdout --menu "$(text 'Parameter' 'Paramètre')" 14 60 6 \
-					context "tokens" threads CPU memory MiB port HTTP autostart "on/off") || continue
+			reset)
+				dialog --yesno "$(text 'Reset current profile?' 'Réinitialiser le profil courant ?')" 9 64 || continue
+				console_run ai "--$lang" reset ;;
+			set|advanced)
+				if [ "$action" = set ]; then
+					key=$(dialog --stdout --menu "$(text 'Parameter' 'Paramètre')" 16 68 7 \
+						context "$(text 'Tokens per request' 'Tokens par requête')" threads CPU memory MiB \
+						backend 'auto/cpu/vulkan' port HTTP autostart "on/off") || continue
+				else
+					key=$(dialog --stdout --menu "$(text 'Advanced settings' 'Paramètres avancés')" 21 74 13 \
+						kv 'K + V : f16, q8_0, q4_0' kv-k 'K : f16, q8_0, q4_0' kv-v 'V : f16, q8_0, q4_0' \
+						flash 'Flash Attention : auto/on/off' kv-device 'auto/cpu' parallel '1–16' \
+						max-tokens 'tokens' batch '1–8192' ubatch '≤ batch' threads-batch CPU \
+						gpu-layers 'Vulkan' shift 'on/off' temp '0–5' top-k '0–10000' top-p '0–1' \
+						min-p '0–1' repeat-penalty '0–5' seed '-1 = auto') || continue
+				fi
 				value=$(dialog --stdout --inputbox "$key" 9 60) || continue
 				console_run ai "--$lang" set "$key" "$value" ;;
 			*) console_run ai "--$lang" "$action" ;;

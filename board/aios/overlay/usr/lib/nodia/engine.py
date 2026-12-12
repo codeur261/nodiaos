@@ -10,10 +10,11 @@ import time
 import secrets
 from disk_swap import NAME, active as swap_active
 from pathlib import Path
-from common import CFG, CURRENT, DATA, RUN, memory, mounted, read_json, require, root, run, save, tr
+from common import CFG, CURRENT, DATA, RUN, mounted, read_json, require, root, run, save, tr
 from models import check, manage
+from gguf import report
+from profiles import GLOBAL, SETTINGS, check_settings, config, options as runtime_options, parse, profile_path
 
-SETTINGS = CFG / "engine.json"
 CG = Path("/sys/fs/cgroup")
 GROUP = CG / "nodia"
 LOG = DATA / "logs/llama-server.log"
@@ -45,42 +46,55 @@ def vulkan_gpu():
     return None
 
 
-def config():
-    total = memory()
-    maximum = max(128, total - max(768, total // 4))
-    cores = os.cpu_count() or 1
-    defaults = dict(context=512, threads=min(cores, 4), port=8080, memory=maximum,
-                    backend="auto", autostart="on")
-    bounds = dict(context=(128, 32768), threads=(1, cores), port=(1024, 65535),
-                  memory=(128, maximum))
-    settings = read_json(SETTINGS)
-    for key, (low, high) in bounds.items():
-        defaults[key] = max(low, min(high, int(settings.get(key, defaults[key]))))
-    if settings.get("autostart") == "off":
-        defaults["autostart"] = "off"
-    if settings.get("backend") in ("cpu", "vulkan", "auto"):
-        defaults["backend"] = settings["backend"]
-    return defaults, bounds
-
-
 def configure(action, args):
     values, bounds = config()
-    if action == "set":
+    if action == 'estimate':
+        info = check_settings(values)
+        require(info, 'Sélectionnez un modèle', 'Select a model')
+        return report(info, values)
+    if action in ('set', 'reset'):
         root()
         mounted(CFG.parent)
-        require(len(args) == 2, "Exemple : ai set context 512", "Example: ai set context 512")
-        key, value = args
-        if key in bounds:
-            low, high = bounds[key]
-            value = int(value)
-            require(low <= value <= high, f"Plage : {low}..{high}", f"Range: {low}..{high}")
+        global_scope = bool(args and args[0] == '--global')
+        if global_scope:
+            args = args[1:]
+        require(len(args) == (2 if action == 'set' else 0), 'Voir aide ai', 'See help ai')
+        if not CURRENT.is_file() or global_scope or (args and args[0] in GLOBAL):
+            path = SETTINGS
         else:
-            require((key == "autostart" and value in ("on", "off")) or
-                    (key == "backend" and value in ("cpu", "vulkan", "auto")),
-                    "Clé ou valeur invalide : voir aide ai", "Invalid key or value: see help ai")
-        values[key] = value
-        save(SETTINGS, json.dumps(values), 0o644)
-        print(tr("Enregistré. Pour appliquer : ai restart", "Saved. To apply: ai restart"))
+            path = profile_path()
+        before = path.read_text() if path.exists() else None
+        updated = read_json(path) if action == 'set' else {}
+        if action == 'set':
+            key, value = args
+            for name in (('kv-k', 'kv-v') if key == 'kv' else (key,)):
+                updated[name] = parse(name, value, bounds)
+        # Validate before touching the live service. Do not publish the file
+        # until a running server has accepted the candidate configuration.
+        candidate, _ = config(replace=(path, updated))
+        info = check_settings(candidate)
+        if info:
+            report(info, candidate)
+        restart = bool(members()) and candidate != values
+        try:
+            if restart:
+                launch('restart', [], candidate)
+            save(path, json.dumps(updated), 0o644)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt):
+            if before is None:
+                path.unlink(missing_ok=True)
+            else:
+                save(path, before, 0o644)
+            if restart:
+                print(tr('Retour aux réglages précédents', 'Restoring previous settings'), flush=True)
+                launch('restart', [], values)
+            raise
+        values = candidate
+        print(tr('Enregistré :', 'Saved:'), 'global' if path == SETTINGS else CURRENT.resolve().name)
+    if action == 'profile':
+        print('global:', json.dumps(read_json(SETTINGS), sort_keys=True))
+        if CURRENT.is_file():
+            print(CURRENT.resolve().name, json.dumps(read_json(profile_path()), sort_keys=True))
     for key, value in values.items():
         print(f"{key:12} {value}")
     print(f"{'swap':12} {(DATA / NAME).stat().st_size // MIB if swap_active() else 0} MiB")
@@ -123,22 +137,26 @@ def stop():
             pass
     require(not members(), "Arrêt incomplet.", "Incomplete shutdown.")
     (RUN / "port").unlink(missing_ok=True)
+    (RUN / "backend").unlink(missing_ok=True)
     print(tr("Moteur arrêté.", "Engine stopped."))
 
 
-def launch(action, args):
+def launch(action, args, candidate=None):
     root()
-    values, _ = config()
+    if action == 'stop':
+        stop()
+        (RUN / 'lan.key').unlink(missing_ok=True)
+        return
+    if action == 'run' and args:
+        require(not members(), 'Moteur déjà actif : ai stop', 'Engine already active: ai stop')
+        manage('use', args)
+    values = candidate or config()[0]
     if action == "boot" and (values["autostart"] == "off" or not CURRENT.is_file()):
         return
-    if action in ("stop", "restart"):
+    check_settings(values)
+    if action == "restart":
         stop()
-        if action == "stop":
-            (RUN / "lan.key").unlink(missing_ok=True)
-            return
     require(not members(), "Moteur déjà actif : ai stop", "Engine already active: ai stop")
-    if action == "run" and args:
-        manage("use", args)
     mounted(DATA)
     require(CURRENT.is_file(), "Aucun modèle actif. Tapez : aide model",
             "No active model. Type: help model")
@@ -154,8 +172,8 @@ def launch(action, args):
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         resource.setrlimit(resource.RLIMIT_FSIZE, (8*1024**2, 8*1024**2))
 
-    gpu = vulkan_gpu()
     mode = values["backend"]
+    gpu = None if mode == 'cpu' else vulkan_gpu()
     if mode == "vulkan":
         require(gpu is not None, "Aucun GPU Vulkan matériel détecté.", "No hardware Vulkan GPU detected.")
         use_vk = True
@@ -165,7 +183,7 @@ def launch(action, args):
         use_vk = False
 
     def build_opts(vk):
-        opts = ["-m", str(CURRENT.resolve()), "-ngl", "99" if vk else "0", "-t", str(values["threads"])]
+        opts = ["-m", str(CURRENT.resolve()), "-ngl", str(values['gpu-layers']) if vk else "0", "-t", str(values["threads"])]
         env = dict(PATH="/usr/bin:/bin", HOME="/home/aios", TERM=os.getenv("TERM", "vt100"))
         if not vk:
             env["GGML_VK_VISIBLE_DEVICES"] = ""
@@ -175,7 +193,7 @@ def launch(action, args):
     if action == "bench":
         run("llama-bench", *options, "-p", "8", "-n", "4", "-r", "1", preexec_fn=isolate, env=env)
         return
-    options += ["-c", str(values["context"]), "--no-warmup"]
+    options += runtime_options(values, server=False)
     if not use_vk:
         options += ["--load-mode", "mmap"]
     if action in ("run", "chat", "ask"):
@@ -183,7 +201,7 @@ def launch(action, args):
         tool = "llama-cli"
         if action == "ask":
             tool = "llama-completion"
-            options += ["-p", " ".join(args), "-n", "32", "--temp", "0"]
+            options += ["-p", " ".join(args)]
         else:
             options.append("-cnv")
         run(tool, *options, preexec_fn=isolate, env=env)
@@ -208,8 +226,8 @@ def launch(action, args):
         opts, e = build_opts(vk)
         if not vk:
             opts += ["--load-mode", "mmap"]
-        opts += ["-c", str(values["context"]), "--no-warmup", *extra,
-                 "--host", bind, "--port", port, "--parallel", "1"]
+        opts += runtime_options(values, server=True)
+        opts += [*extra, "--host", bind, "--port", port]
         with open(os.open(LOG, os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_WRONLY, 0o640), "ab") as log:
             p = subprocess.Popen([SERVER, *opts], env=e, preexec_fn=isolate,
                                  start_new_session=True, stdin=subprocess.DEVNULL,
@@ -220,6 +238,16 @@ def launch(action, args):
 
     proc = start_server(use_vk)
     if action != "boot":
+        try:
+            return wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt):
+            stop()
+            raise
+    print(tr("Lancement", "Starting"), f"PID {proc.pid} | {bind}:{port} | ai test")
+
+
+def wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra):
+    if proc is not None:
         for _ in range(60):
             if proc.poll() is not None:
                 if use_vk and mode == "auto":
@@ -232,11 +260,21 @@ def launch(action, args):
             probe = subprocess.run(["curl", "--noproxy", "*", "-fs", "--max-time", "1",
                                     f"http://127.0.0.1:{port}/health"], capture_output=True)
             if probe.returncode == 0 and b'"ok"' in probe.stdout and proc.poll() is None:
+                request = ['curl', '--noproxy', '*', '-fsS', '--max-time', '5']
+                header = None
+                if extra:
+                    request += ['-H', '@-']
+                    header = ('Authorization: Bearer ' + LAN_KEY.read_text().strip() + '\n').encode()
+                props = json.loads(subprocess.check_output(
+                    [*request, f'http://127.0.0.1:{port}/props'], input=header))
+                loaded = props['default_generation_settings']['n_ctx']
+                require(loaded == values['context'] and props['total_slots'] == values['parallel'],
+                        'Contexte ou parallélisme non appliqué', 'Requested context or slots not applied')
                 tag = "vulkan" if use_vk else "cpu"
-                print(f"HTTP OK | {tag} | PID {proc.pid} | {bind}:{port}")
+                print(f"HTTP OK | {tag} | PID {proc.pid} | {bind}:{port} | context={loaded} x {props['total_slots']}")
                 return
             time.sleep(.5)
-    print(tr("Lancement", "Starting"), f"PID {proc.pid} | 127.0.0.1:{port} | ai test")
+        raise ValueError(tr('Délai HTTP dépassé : ai logs', 'HTTP timeout: ai logs'))
 
 
 def api(action, args):

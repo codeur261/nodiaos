@@ -7,8 +7,8 @@ Une case de développement cochée n’est pas une certification des images fina
 |---|---|---|
 | 3.0 Cadre | Fait | Git `903ac09` et revue du plan |
 | 3.1 Audit hors ligne | Fait | [Audit](docs/audit.md), `93c85fd` |
-| 3.3 Mémoire et swap | En validation | [Détail ci-dessous](#33--mémoire-et-swap) |
-| 3.4 Moteur IA, KV, contexte, API | À suivre | E1–E16 ; aucun backend Vulkan certifié |
+| 3.3 Mémoire et swap | Tests de développement réussis | [Détail ci-dessous](#33--mémoire-et-swap) |
+| 3.4 Moteur IA, KV, contexte, API | En cours | Réglages et KV testés sur CPU ; Vulkan à valider |
 | 3.5 Réseau, Wi-Fi, SSH | À suivre | N1–N10 |
 | 3.2 Matériel et démarrage | À suivre | H1–H13 |
 | 3.6 Installation Live et par IP | À suivre | I1–I8 |
@@ -33,5 +33,14 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] M6 : présence effective du GGUF dans les mappings du serveur CPU.
 - [x] M7 : zram complémentaire actif après demande, priorité 100.
 - [x] M8 : bibliothèque ext4 secondaire remontée en lecture seule ; génération avec un GGUF synthétique avant et après redémarrage, puis démontage. Substitution simulée de la partition pendant le montage refusée.
-- [ ] Clore la contre-revue des trois objections du jalon.
+- [x] Contre-revue des trois objections : levées sur ces scénarios de développement. Preuve SSH sans écho : shell distant `aios`, PID 289 avant/après, code 0.
 - [ ] Refaire sur les images de certification, dont installation réelle dans QEMU et saturation du moteur lui-même.
+
+## 3.4 — Moteur et paramètres
+
+- [x] T35 (développement) : estimation du KV, plafond GGUF à 2 048 tokens, demande à 4 096 refusée.
+- [x] T36 (CPU, modèle de test) : 1 024 tokens par requête × 2, génération avec K/V f16, q8_0 et q4_0, refus du cache V quantifié sans Flash Attention.
+- [x] T38 (développement) : si Vulkan forcé est indisponible, retour aux paramètres CPU et nouvelle génération ; profil relu après reboot, puis réinitialisé.
+- [ ] Essai réel du menu IA avancé et requêtes concurrentes T37.
+- [ ] E1–E3 : backend Vulkan, sélection mesurée, supervision et relances bornées.
+- [ ] Compléter les autres tâches E4–E16 du [plan](PLAN.md), dont les tests API et les profils de performance.

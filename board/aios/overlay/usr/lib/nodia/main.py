@@ -38,7 +38,7 @@ def dispatch(cmd, argv):
         return
     if cmd in ("ai", "engine", "api"):
         from engine import LOG, api, configure, launch
-        if action in ("config", "set"):
+        if action in ("config", "set", "estimate", "profile", "reset"):
             return configure(action, args)
         if action == "logs":
             require(LOG.exists(), "Aucun journal IA.", "No AI logs.")
@@ -67,7 +67,7 @@ if __name__ == "__main__":
         # Serialise only mutations; diagnostics remain usable during large transfers.
         if os.geteuid() == 0:
             RUN.mkdir(mode=0o755, exist_ok=True)
-            if any(a in ("start", "stop", "restart", "boot", "set", "pull", "import",
+            if any(a in ("start", "stop", "restart", "boot", "set", "reset", "pull", "import",
                          "use", "rm", "remove", "apply", "install", "run", "chat", "ask",
                          "bench", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap") for a in sys.argv[1:]):
                 lock = (RUN / "control.lock").open("a")

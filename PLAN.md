@@ -1,6 +1,6 @@
 # IAOs V1 — Plan complet de finalisation et de déploiement
 
-Statut : **reprise après l’audit ; phase 3.3**. [Tableau de suivi](TODO.md) ·
+Statut : **phase 3.4 — moteur et paramètres**. [Tableau de suivi](TODO.md) ·
 [Audit initial](docs/audit.md). Les tests de développement ne remplacent pas
 la certification de la section 4.
 

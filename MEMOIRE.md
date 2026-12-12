@@ -149,3 +149,25 @@
   redémarrage. OOM forcé du serveur réel (limites de test, pas un test de
   charge représentatif) : la même session SSH a répondu après le kill.
   Journaux `logs/memory-{result,qemu}.log`. Aucun test sur matériel physique.
+- État sauvegardé dans Git `786f8b6`. SHA256 de `logs/memory-qemu.log` :
+  `d62727545ef72d04975d6bc70a285ca05a87611807902092f66eba5a6961d71e`.
+  L’ancien `logs/vulkan-build.status` a été rectifié : le processus avait
+  été interrompu volontairement (SIGTERM, 143), malgré le `rc=0` du trap.
+  SPIRV-Headers est maintenant résolu par CMake, mais `libggml-vulkan`
+  n’a pas été produite. Ne pas assimiler le cache CMake à un build réussi.
+
+### 3.3 — contre-revue et 3.4 — premiers profils
+
+- La revue a relevé un écho SSH possible dans la première preuve. Nouveau
+  test sans PTY distant ni écho local : avant/après OOM du vrai serveur,
+  `aios:289` dans le même shell et code SSH 0. Objections levées pour les
+  essais de développement par `controle-iaos`. Nouveau SHA256 de
+  `logs/memory-qemu.log` : `c1fec829ad7cab0e0d12a5858520edf082a2569715d55baa4f76ea48dc890a98`.
+- `python3 tests/memory-qemu.py --profiles`, code 0, deux boots directs,
+  GGUF synthétique, traces de l’allocateur activées uniquement dans le test.
+  `/props` confirme contexte 1 024 × 2. K/V f16 : 0,50 Mio ; q8_0 :
+  0,27 Mio ; q4_0 : 0,14 Mio. Génération de 8 tokens par combinaison.
+  Refus du contexte excessif et de Flash Attention désactivé avec V quantifié.
+  Repli de configuration sur échec de Vulkan forcé, persistance et reset.
+  Voir `logs/profiles-result.log`, `logs/profiles-qemu.log`. Aucun essai
+  d’accélération Vulkan ni de certification dans ce passage.

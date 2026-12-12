@@ -88,6 +88,25 @@ avec récupération des réglages et de la clé SSH (`logs/inference-qemu.log`).
 - [ ] RAM au repos (méthode documentée), temps de démarrage.
 - [ ] Performances CPU/Vulkan, comportement en manque de mémoire.
 
+## Test de développement M1–M8 (hors certification)
+
+`python3 tests/memory-qemu.py`, depuis la racine, utilise les artefacts
+existants de `output-cpu/images/aios`, Python avec pexpect et NumPy, et le
+module `gguf` des sources extraites de llama.cpp. Le port local 2287 doit
+être libre. Le harnais utilise un initramfs temporaire pour superposer les
+scripts en cours de développement ; il n’écrit ni dans les images de
+référence ni dans les VM de travail. Il n’évalue pas GRUB ni le parcours
+d’installation. Aucun modèle téléchargé : poids synthétiques temporaires.
+
+Sur le jalon `786f8b6`, le test a provoqué dans QEMU une interruption
+avant `mkswap`, puis vérifié l’ancien fichier et son activation. Le
+dialogue a enregistré les nouveaux réglages (2 Gio, 35, zram), appliqués
+au redémarrage. L’API a produit huit tokens depuis un disque secondaire
+monté en lecture seule. Une limite à 1 Mio, swap du groupe coupé pour
+l’essai, a forcé un arrêt OOM de `llama-server` : la même connexion SSH a
+répondu après cet arrêt. Le dernier démarrage Live n’a activé aucun swap.
+Traces locales : `logs/memory-result.log` et `logs/memory-qemu.log`.
+
 ## Résultats mesurés
 
 Remplir au fur et à mesure (aucun résultat inventé).

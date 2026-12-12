@@ -60,6 +60,13 @@ Example: help --fr model    •    Tab completes command names.'
   ai set       threads, context, memory (MiB), port, autostart (on/off)
   ram          Swap DATA : 16 Gio au démarrage du système installé
   ai set backend auto|cpu|vulkan
+  ai set context 2048   Tokens par requête ; ai set parallel 2
+  ai set kv q8_0        K et V : f16, q8_0, q4_0 ; flash auto|on|off
+  ai set kv-k f16       Régler K ou V séparément (kv-v)
+  ai estimate           Estimer poids, cache KV et tampons
+  ai profile            Réglages globaux et surcharges du modèle
+  ai reset              Réinitialiser le modèle ; --global pour le socle
+  ai set --global threads 2   Valeur commune. Menu : os → IA → Avancés
   ai bench     Mesurer les performances du modèle actif
   ai ask TXT   Complétion directe ; api ask TXT si le serveur tourne
   ai start     Démarrer le serveur local avec le modèle actif
@@ -75,6 +82,13 @@ Example: help --fr model    •    Tab completes command names.'
   ai set       threads, context, memory (MiB), port, autostart (on/off)
   ram          DATA swap: 16 GiB at installed system startup
   ai set backend auto|cpu|vulkan
+  ai set context 2048   Tokens per request; ai set parallel 2
+  ai set kv q8_0        K and V: f16, q8_0, q4_0; flash auto|on|off
+  ai set kv-k f16       Set K or V separately (kv-v)
+  ai estimate           Estimate weights, KV cache and buffers
+  ai profile            Global and per-model settings
+  ai reset              Reset model settings; --global for defaults
+  ai set --global threads 2   Shared setting. Menu: os → AI → Advanced
   ai bench     Benchmark the current model
   ai ask TXT   Direct completion; api ask TXT when the server is running
   ai start     Start the local server with the selected model
