@@ -232,6 +232,9 @@ def serve():
             self.reply(502, {'error': 'Incomplete response' if started else 'Empty response'})
 
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    # Keep four thread stacks within the address-space ceiling alongside
+    # Python, shared libraries and glibc's allocator arenas.
+    threading.stack_size(1024 * 1024)
     resource.setrlimit(resource.RLIMIT_AS, (128 << 20, 128 << 20))
     with Server(ADDRESS, Handler, bind_and_activate=False) as server:
         server.socket.close()

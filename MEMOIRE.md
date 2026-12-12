@@ -366,3 +366,22 @@
   total. `logs/preflight-head.json` et `logs/tzdata-mirror-head.log` après
   délai IANA. Aucun corps d’archive téléchargé. Ce total ne couvre pas
   les futurs ajouts de paquets ; accord requis avant transfert.
+
+### Contre-revue Vulkan et saturation de la passerelle
+
+- Le contrôle indépendant confirme la compilation et le repli en VM sans
+  GPU, sans validation de l’accélération. Empreinte du module recalculée :
+  `50dce6d20335c9f795fc6a725846f8401aac350f1b7e88664bfd9a9c03814b39`.
+- Test à quatre clients lents demandé par le contrôleur : premier essai
+  hôte échoué (1, `can't start new thread`). Pile des threads ramenée à
+  1 Mio, plafond d’espace d’adressage maintenu à 128 Mio. Deux cycles de
+  saturation, refus du cinquième client et réutilisation des places, puis
+  erreurs de flux : `tests/gateway-stream.py` code 0,
+  `logs/gateway-saturation.log` SHA256
+  `fe95c40f61fa2d9c3e8938561f81bbbc41ca569b6f02a699977ced91639b49bd`.
+- Contre-essai QEMU `--api` avec OpenSSL injecté : trois boots, code 0,
+  `logs/api-qemu.log` SHA256
+  `199e84a8f8ec4b4a79159ac0984cbe5d7e2c6f63e64488a6f7ab4e483ad7d14d`.
+  Deux marqueurs `GATEWAY_SLOTS_OK` : quatre clients lents, cinquième
+  refusé, requête authentifiée après libération d’une seule place.
+  Après rotation et reboot : nouvelle clé 200, anciennes 401.

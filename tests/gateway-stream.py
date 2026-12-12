@@ -1,5 +1,6 @@
 """Verify NDJSON framing when the upstream breaks after the first token."""
 import http.client
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import multiprocessing
@@ -38,6 +39,24 @@ with tempfile.TemporaryDirectory() as folder, HTTPServer(('127.0.0.1', 0), Upstr
     child.start()
     threading.Thread(target=upstream.serve_forever, daemon=True).start()
     try:
+        with ExitStack() as clients:
+            for _ in range(2):
+                pending = []
+                for _slot in range(4):
+                    client = clients.enter_context(socket.create_connection(('127.0.0.1', port), timeout=5))
+                    client.sendall(b'GET /unsupported HTTP/1.1\r\nHost: localhost:11434\r\n')
+                    pending.append(client)
+                with socket.create_connection(('127.0.0.1', port), timeout=5) as excess:
+                    # No request bytes: a fifth admitted handler would wait for
+                    # a request line; the bounded server closes immediately.
+                    assert excess.recv(1) == b''
+                for client in pending:
+                    client.sendall(b'\r\n')
+                    with http.client.HTTPResponse(client) as reply:
+                        reply.begin()
+                        assert reply.status == 404
+                        assert json.loads(reply.read())['error'] == 'Unsupported endpoint'
+            print('Two rounds: four slow clients served, fifth refused, slots released')
         for prompt in ('error', 'disconnect'):
             conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
             conn.request('POST', '/api/generate', json.dumps({'model': 'fixture', 'prompt': prompt}),

@@ -51,7 +51,7 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] T24 complément : diagnostic du superviseur et récupération après échec de la première relance.
 - [x] E14 partiel : menu HTTPS, contrôle du certificat, deux clés, réponses OpenAI, révocation individuelle puis rotation ; les deux anciennes clés reçoivent 401 après redémarrage.
 - [x] E14 développement : chat web bilingue et endpoint OpenAI testés séparément (Firefox isolé puis moteur QEMU). Exemples dans [installation](docs/installation.md#discussion-et-clients-openai).
-- [x] T39 développement : passerelle locale activée par menu, persistante, désactivable ; tags, ps, génération et chat, flux et réponse unique. Accès concurrent pendant une requête lente.
+- [x] T39 développement : passerelle locale activée par menu, persistante, désactivable ; tags, ps, génération et chat, flux et réponse unique. Quatre clients lents, cinquième refusé, requête authentifiée après libération d’une place, avant et après redémarrage.
 - [ ] Compléter E4–E16 du [plan](PLAN.md), dont les profils GPU, les modèles multimodaux et les clients externes sur image finale.
 
 ## 3.5 — Accès et réseau
