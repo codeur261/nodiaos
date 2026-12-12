@@ -1,0 +1,79 @@
+"""Command router for IAOs. Executed with isolated Python (-I)."""
+import fcntl
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/nodia")
+from common import RUN, require, root, run, tr
+
+
+def dispatch(cmd, argv):
+    action, *args = argv or [""]
+    if action in ("help", "--help", "-h", "aide"):
+        from system import help_for
+        return help_for(cmd)
+    if cmd == "os" and not action:
+        return run("menu")
+    if cmd == "os":
+        cmd = {"info": "hardware", "ip": "net", "ssh": "sshctl", "install": "install-os",
+               "off": "poweroff", "models": "model"}.get(action, action)
+        if cmd in ("reboot", "poweroff"):
+            root()
+            return run(cmd)
+        if cmd in ("config", "menu", "status", "lang", "doctor", "accueil"):
+            return run(cmd, *args)
+        action, *args = args or [""]
+    if cmd == "chat":
+        cmd, action, args = "ai", "chat", argv
+    if cmd == "model" or (cmd == "ai" and action in (
+            "search", "recommend", "pull", "use", "rm", "list", "import", "verify")):
+        from models import manage
+        manage(action or "list", args)
+        if action == "use":
+            from engine import launch, members, config
+            if members() or config()[0]["autostart"] == "on":
+                launch("restart", [])
+        return
+    if cmd in ("ai", "engine", "api"):
+        from engine import LOG, api, configure, launch
+        if action in ("config", "set"):
+            return configure(action, args)
+        if action == "logs":
+            require(LOG.exists(), "Aucun journal IA.", "No AI logs.")
+            return run("tail", "-n", "40", LOG)
+        if action in ("version", "list") or (cmd == "engine" and not action):
+            return run("llama-server", "--version")
+        if action in ("monitor", "stats"):
+            return dispatch("monitor", args)
+        if cmd == "api" or action in ("status", "test", "info", "models", ""):
+            return api(action or "status", args)
+        require(action in ("start", "stop", "restart", "boot", "chat", "run", "ask", "bench"),
+                "Voir aide ai", "See help ai")
+        return launch(action, args)
+    if cmd in ("net", "wifi"):
+        from network import network
+        return network(cmd, action, args)
+    if cmd in ("install-os", "update"):
+        from storage import storage
+        return storage(cmd, action, args)
+    from system import system
+    return system(cmd, action, args)
+
+
+if __name__ == "__main__":
+    try:
+        # Serialise only mutations; diagnostics remain usable during large transfers.
+        if os.geteuid() == 0:
+            RUN.mkdir(mode=0o755, exist_ok=True)
+            if any(a in ("start", "stop", "restart", "boot", "set", "pull", "import",
+                         "use", "rm", "remove", "apply", "install", "run", "chat", "ask",
+                         "bench", "confirm", "rollback", "install-os", "lan", "local") for a in sys.argv[1:]):
+                lock = (RUN / "control.lock").open("a")
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        dispatch(sys.argv[1], sys.argv[2:])
+    except (ValueError, OSError, subprocess.SubprocessError, EOFError, KeyError) as exc:
+        sys.exit(f"IAOs: {exc}")
+    except KeyboardInterrupt:
+        sys.exit(130)

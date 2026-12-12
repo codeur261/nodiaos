@@ -1,0 +1,101 @@
+# Validation
+
+Les étapes suivent la mission : A → G. Toute case « testé » doit correspondre
+à une exécution réelle ; rien n'est présumé.
+
+Légende : ✔ implémenté · ⬇ compilé · 🖥 testé QEMU · 💻 testé matériel · ○ restant
+
+## A — Sources et squelette
+
+- [ ] Buildroot 2026.11 téléchargé, sha256 vérifié (55ca95e9…).
+- [ ] BR2_EXTERNAL : defconfig CPU valide (Kconfig résolu, 289 symboles).
+- [ ] Paquets `llamacpp`, `aios-*` ; initscripts ; initramfs.
+- [ ] `verify-config.sh` (garde CPU/Full).
+- [ ] `sources.lock` renseigné.
+
+## B — Boot CPU (BIOS puis UEFI sous QEMU)
+
+- [x] Noyau 6.18.66 compilé (bzImage).
+- [x] rootfs.squashfs + initramfs produits.
+- [x] `make disk` → image GPT (6 partitions) + GRUB BIOS + UEFI de l'hôte.
+- [x] Boot BIOS QEMU : console série, réseau (DHCP), SSH.
+- [x] Boot UEFI QEMU (OVMF) : idem.
+
+**12 décembre 2026** — Copies distinctes de `images/aios.img` sous TCG
+(qemu64, 2 vCPU, 4096 Mio). Dans les deux modes : slot A, SquashFS en
+lecture seule, CFG et DATA en écriture, DHCP, connexion SSH par clé éphémère
+avec `id` exécuté comme `aios` (UID 102), puis extinction de la VM.
+La clé publique a été ajoutée par console uniquement dans les copies de test.
+Journaux : `logs/boot-cpu-bios.log` et `logs/boot-cpu-uefi.log`.
+L'affichage physique et la persistance après redémarrage restent à tester.
+
+**Contrôle intermédiaire (2026-12-11)** : `scripts/make-disk.sh` a produit une
+image GPT à six partitions avec le GRUB 2.12 de l’hôte. Avec le noyau hôte
+6.14.0-37-generic et un SquashFS de test, QEMU 8.2.2/TCG a démarré en BIOS puis
+en UEFI avec un fichier de variables OVMF neuf. Dans les deux cas, l’initramfs
+AIOS a résolu le PARTUUID du slot A, monté le slot ext4 et le SquashFS en
+lecture seule, puis exécuté le PID 1 de test après `switch_root`. Journaux :
+`work/boot-smoke.nW1aRQ/bios.log` et `work/boot-smoke.nW1aRQ/uefi.log`.
+Les cases ci-dessus concernent l’image Buildroot complète.
+
+**Console IAOs / Nodia Studio** : `python3 tests/console-qemu.py bios` et
+`python3 tests/console-qemu.py uefi` réussis sur copies jetables de l'image
+(hôte : Python avec pexpect). Vérification du démarrage texte, de l'invite
+rouge `\(=)/`, de l'aide FR puis EN, de l'ouverture du menu, du refus de
+démarrer sans modèle. Le test a été renforcé pour exiger le rejet d'un
+fichier GGUF tronqué. Journaux : `logs/console-{bios,uefi}.log`.
+
+## C — Inférence CPU
+
+- [x] llama-server/llama-cli/llama-bench compilés, `GGML_NATIVE=OFF`.
+- [x] Dispatch CPU : variantes présentes dans `/usr/bin`, dont x64.
+
+`llama-server --version` et `llama-cli --list-devices` exécutés sous QEMU
+sans AVX ni SSE4.2. Aucun modèle embarqué ; le service reste en attente.
+Ces commandes seules ne valident pas la génération. Le test supplémentaire
+`python3 tests/inference-qemu.py` télécharge stories260K depuis le système
+invité jetable et a obtenu 8 tokens pour « Once » en BIOS puis en UEFI,
+avec récupération des réglages et de la clé SSH (`logs/inference-qemu.log`).
+
+- [x] Test sans AVX (CPU QEMU sans AVX) : chargement + génération.
+- [ ] Test CPU AVX/AVX2 : variantes optimisées.
+- [ ] Audit `audit-isa.sh`.
+
+## D — Vulkan
+
+- [ ] host-shaderc (glslc) fourni par l'arbre externe.
+- [ ] Mesa ANV/RADV + Vulkan Loader compilés (coût LLVM mesuré).
+- [ ] `vulkaninfo` énumère i915/amdgpu, PAS les périphériques logiciels.
+- [ ] Backend Vulkan llama.cpp : test matériel Intel/AMD.
+- [ ] Échec GPU → repli CPU.
+
+## E — Installation et persistance
+
+- [ ] Installateur CLI FR/EN : détection, choix disque, confirmation,
+      partitionnement GPT, copie slots.
+- [ ] UUIDs machine-uniques générés à l'installation.
+- [ ] Reboot : clés SSH + réglages conservés.
+
+## F — Mise à jour et rollback
+
+- [ ] Slot inactif, démarrage d'essai, validation, retour arrière.
+- [ ] Interruption d'écriture gérée.
+- [ ] Signature des mises à jour.
+
+## G — Allègement / mesures
+
+- [ ] Tailles noyau/initramfs/rootfs.
+- [ ] RAM au repos (méthode documentée), temps de démarrage.
+- [ ] Performances CPU/Vulkan, comportement en manque de mémoire.
+
+## Résultats mesurés
+
+Remplir au fur et à mesure (aucun résultat inventé).
+
+| Mesure | Valeur | Méthode |
+|---|---|---|
+| bzImage | — | — |
+| initramfs | — | — |
+| rootfs.squashfs | — | — |
+| RAM repos | — | — |
+| Tps démarrage | — | — |

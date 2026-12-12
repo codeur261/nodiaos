@@ -1,0 +1,211 @@
+#!/bin/sh
+# IAOs console. No daemon and no network lookup at login.
+set -u
+cmd=${0##*/}
+pref=/cfg/aios/lang
+models=/data/models
+current=$models/current.gguf
+language=fr
+if [ -r "$pref" ]; then
+	read -r saved < "$pref"
+	[ "$saved" = en ] && language=en
+fi
+case "${1:-}" in --fr|--en) language=${1#--}; shift ;; esac
+export AIOS_LANG=$language
+say() {
+	if [ "$language" = fr ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi
+}
+fail() { say "$1" "$2" >&2; exit 1; }
+unknown() {
+	fail "Commande inconnue. Essayez : aide $1" "Unknown command. Try: help $1"
+}
+root() {
+	[ "$(id -u)" = 0 ] || fail 'Utilisez la console locale.' 'Use the local console.'
+}
+guide() {
+	case "$1" in
+		help|aide|accueil|'')
+			say 'IAOs  /  Nodia Studio     AIDE HORS LIGNE' 'IAOs  /  Nodia Studio     OFFLINE HELP'
+			say '  os         Menu général ; os help pour les commandes système
+  menu       Configuration et diagnostic
+  accueil    Réafficher le tableau de bord
+  status     Mémoire, stockage, réseau et moteur IA
+  doctor     Vérifier les composants essentiels
+  ai         Commandes du moteur llama.cpp
+  model      Lister, importer ou choisir un modèle GGUF
+  chat       Discuter en local avec le modèle sélectionné
+  lang en    Passer en anglais (lang fr pour revenir)
+
+Guides : aide ai | aide model | aide net | aide wifi | aide os | aide api
+Outils : pkg, monitor, engine, dev, services, sshctl, disk, usb, update
+Exemple : aide --en model    •    Tab complète les noms de commandes.' \
+			    '  os         Main menu; os help for system commands
+  menu       Settings and diagnostics
+  accueil    Show the dashboard
+  status     Memory, storage, network and AI engine
+  doctor     Check essential components
+  ai         llama.cpp engine commands
+  model      List, import or select a GGUF model
+  chat       Chat locally with the selected model
+  lang fr    Switch to French (lang en to return)
+
+Guides: help ai | help model | help net | help wifi | help os | help api
+Tools: pkg, monitor, engine, dev, services, sshctl, disk, usb, update
+Example: help --fr model    •    Tab completes command names.'
+			;;
+		ai|chat)
+			say 'Moteur local : llama.cpp. Pour commencer : aide model
+  ai search lfm | ai pull tiny | ai use tiny | ai run tiny
+  ai config    Voir les réglages : ai set context 512
+  ai set       threads, context, memory (MiB), port, autostart (on/off)
+  ram          Swap DATA : 16 Gio au démarrage du système installé
+  ai set backend auto|cpu|vulkan
+  ai bench     Mesurer les performances du modèle actif
+  ai ask TXT   Complétion directe ; api ask TXT si le serveur tourne
+  ai start     Démarrer le serveur local avec le modèle actif
+  ai status    Vérifier le processus et le modèle
+  ai stop      Arrêter le serveur
+  ai restart   Recharger après un changement de modèle
+  ai logs      Lire les dernières lignes du journal
+  ai test      Tester la réponse HTTP du serveur local
+  chat         Discussion directe sans serveur. Quitter : Ctrl+C.' \
+			    'Local engine: llama.cpp. Get started: help model
+  ai search lfm | ai pull tiny | ai use tiny | ai run tiny
+  ai config    Show settings: ai set context 512
+  ai set       threads, context, memory (MiB), port, autostart (on/off)
+  ram          DATA swap: 16 GiB at installed system startup
+  ai set backend auto|cpu|vulkan
+  ai bench     Benchmark the current model
+  ai ask TXT   Direct completion; api ask TXT when the server is running
+  ai start     Start the local server with the selected model
+  ai status    Check process and model
+  ai stop      Stop the server
+  ai restart   Reload after changing models
+  ai logs      Read the latest log entries
+  ai test      Test the local HTTP server
+  chat         Direct chat without a server. Exit: Ctrl+C.'
+			;;
+		model|models)
+			say 'Modèles locaux  /  /data/models
+Catalogue hors ligne : model search | model info tiny | model pull tiny
+Utiliser le modèle de test : model use tiny ; api test "Once"
+Contrôle : model verify tiny      Suppression : model rm tiny
+Import depuis un disque :
+  1. model import /chemin/mon.gguf   Copier un fichier déjà accessible
+  2. model list                      Voir les fichiers disponibles
+  3. model use mon.gguf              Choisir le modèle par défaut
+  4. api ask Bonjour                 Interroger le serveur
+Sélection = démarrage automatique (sauf ai set autostart off).
+Accès réseau : api lan puis api key. Pour le mode direct : ai stop ; chat
+Le contrôle de format ne garantit pas la compatibilité du modèle.' \
+			    'Local models  /  /data/models
+Offline catalog: model search | model info tiny | model pull tiny
+Try the test model: model use tiny ; api test "Once"
+Check: model verify tiny          Remove: model rm tiny
+Import from disk:
+  1. model import /path/my.gguf       Copy an accessible file
+  2. model list                      List available files
+  3. model use my.gguf               Select the default model
+  4. api ask Hello                   Query the server
+Selection starts the service unless ai set autostart off.
+Network: api lan then api key. Direct chat: ai stop ; chat
+The format check does not guarantee model compatibility.'
+			;;
+		reseau|réseau|network|ssh)
+			say 'ip -br addr     Adresses des interfaces
+ip route        Route par défaut
+iw dev          Interfaces Wi-Fi détectées
+menu            État réseau et empreinte SSH
+SSH : ssh aios@ADRESSE_IP (clé publique dans /cfg/ssh/authorized_keys)
+QEMU : ssh -p 2222 aios@127.0.0.1 depuis la machine hôte.' \
+			    'ip -br addr     Interface addresses
+ip route        Default route
+iw dev          Detected Wi-Fi interfaces
+menu            Network state and SSH fingerprint
+SSH: ssh aios@IP_ADDRESS (public key in /cfg/ssh/authorized_keys)
+QEMU: ssh -p 2222 aios@127.0.0.1 from the host.'
+			;;
+		systeme|système|system|menu|config|status|doctor|lang)
+			say 'menu             Ouvrir la configuration (flèches, Entrée, Échap)
+lang fr | en     Enregistrer la langue de la console sur /cfg
+top              Processus et mémoire (q pour quitter)
+lsblk            Disques et partitions
+cat /run/boot.log  Journal des services au démarrage
+dmesg            Messages du noyau
+reboot           Redémarrer
+poweroff         Éteindre' \
+			    'menu             Open settings (arrows, Enter, Escape)
+lang fr | en     Save the console language on /cfg
+top              Processes and memory (q to quit)
+lsblk            Disks and partitions
+cat /run/boot.log  Service startup log
+dmesg            Kernel messages
+reboot           Restart
+poweroff         Shut down'
+			;;
+		*) exec /usr/bin/python3 -I /usr/lib/nodia/main.py "$1" help ;;
+	esac
+}
+
+summary() {
+	printf '  Linux %s   |   %s CPU   |   ' "$(uname -r)" "$(grep -c '^processor' /proc/cpuinfo)"
+	awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "RAM %d / %d MiB\n",(t-a)/1024,t/1024}' /proc/meminfo
+	ip -br -4 addr show up | awk '$1!="lo"{print "  " $1 "   " $3}'
+	if [ -r "$current" ]; then
+		printf '  GGUF : %s\n' "$(readlink -f "$current")"
+	else
+		say '  Aucun modèle actif. Tapez : aide model' '  No active model. Type: help model'
+	fi
+}
+case "${1:-}" in -h|--help|help|aide) guide "$cmd"; exit ;; esac
+case "$cmd" in
+	help|aide|nodia) guide "${1:-}" ;;
+	accueil)
+		if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
+			printf '\033[2J\033[H'
+			sh /etc/aios/logo
+		fi
+		printf '  IAOs   /   Nodia Studio                          [%s]\n\n' "$language"
+		if [ -e /run/aios-live ]; then
+			say '  LIVE USB | Réglages temporaires. Installer : os puis Installer sur disque' \
+			    '  LIVE USB | Temporary settings. Install: os then Install to disk'
+		fi
+		summary
+		say '
+  aide   Guide local      os   Configuration      ai   Moteur
+  lang en   English       doctor   Diagnostic' '
+  help   Local guide      os   Settings           ai   Engine
+  lang fr   Français      doctor   Diagnostics'
+		printf '\n'
+		;;
+	lang)
+		case "${1:-}" in
+			'') echo "$language  (lang fr | lang en)"; exit ;;
+			fr|en) language=$1 ;;
+			*) unknown lang ;;
+		esac
+		root
+		mountpoint -q /cfg || fail 'CFG non montée.' 'CFG not mounted.'
+		tmp=$(mktemp /cfg/aios/lang.XXXXXX) || exit 1
+		printf '%s\n' "$language" > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$pref" || exit 1
+		say 'Français enregistré. Tapez : aide' 'English saved. Type: help'
+		;;
+	menu|config) exec /usr/sbin/aios-setup "--$language" ;;
+	status) df -h /cfg /data; exec ai "--$language" status ;;
+	doctor)
+		rc=0
+		for d in /cfg /data; do
+			if mountpoint -q "$d"; then echo "[OK] $d"; else echo "[!] $d"; rc=1; fi
+		done
+		for tool in llama-server llama-cli sshd dialog; do
+			if command -v "$tool" >/dev/null; then echo "[OK] $tool"; else echo "[!] $tool"; rc=1; fi
+		done
+		[ -r "$current" ] || say '[i] Aucun modèle actif : aide model' '[i] No active model: help model'
+		exit "$rc"
+		;;
+	ai|model) [ "$#" -gt 0 ] || { guide "$cmd"; exit; } ;;
+esac
+case "$cmd" in
+	help|aide|nodia|accueil|lang) exit ;;
+	*) exec /usr/bin/python3 -I /usr/lib/nodia/main.py "$cmd" "$@" ;;
+esac

@@ -1,0 +1,26 @@
+config BR2_PACKAGE_LLAMACPP
+	bool "llamacpp (AIOS)"
+	depends on BR2_x86_64
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_WCHAR
+	help
+	  llama.cpp inference engine, AIOS build.
+
+	  Builds llama-server, llama-cli, llama-bench and the CPU
+	  backend variants with runtime dispatch. GGML_NATIVE is
+	  explicitly disabled so the baseline binary runs on x86-64
+	  CPUs without AVX/AVX2/FMA/F16C/SSE4.2.
+
+if BR2_PACKAGE_LLAMACPP
+
+config BR2_PACKAGE_LLAMACPP_VULKAN
+	bool "Vulkan backend"
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_VULKAN_LOADER
+	select BR2_PACKAGE_SPIRV_HEADERS
+	help
+	  Build the ggml Vulkan backend and install the Vulkan
+	  loader. Requires /usr/bin/glslc on the build host.
+
+endif

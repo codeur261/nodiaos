@@ -1,0 +1,80 @@
+#!/bin/sh
+# AIOS initramfs /init
+# Finds the SYS slot by PARTUUID, mounts it read-only,
+# loop-mounts the read-only SquashFS, then switch_root. Falls back to a
+# rescue shell on any failure.
+
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+
+rescue() {
+	echo
+	echo "AIOS: $* — recovery shell (initramfs)"
+	echo "AIOS: cmdline: $(cat /proc/cmdline)"
+	echo "AIOS: type 'poweroff' to stop"
+	exec /bin/sh
+}
+
+mount -t proc proc /proc || rescue "cannot mount procfs"
+mount -t sysfs sysfs /sys || rescue "cannot mount sysfs"
+mount -t devtmpfs devtmpfs /dev || rescue "cannot mount devtmpfs"
+mount -t tmpfs -o size=32m,mode=0755 tmpfs /run || rescue "cannot mount /run"
+mkdir -p /run/aios-slot
+
+read -r cmdline < /proc/cmdline
+root_uid=""
+slot="?"
+rescue_mode=0
+for arg in $cmdline; do
+	case "$arg" in
+		root=PARTUUID=*) root_uid=${arg#root=PARTUUID=} ;;
+		aios.slot=*) slot=${arg#aios.slot=} ;;
+		aios.rescue=1) rescue_mode=1 ;;
+	esac
+done
+
+banner() {
+	printf '\033[2J\033[H\n'
+	/bin/sh /logo
+	printf '       IAOs   /   Nodia Studio     [%s]\n\n' "$slot"
+}
+banner
+# /dev/console can point to serial even on a PC with a screen.
+if [ -c /dev/tty1 ] && [ -c /dev/ttyS0 ]; then
+	case "$cmdline" in *console=ttyS0*) banner >/dev/tty1 ;; esac
+fi
+[ "$rescue_mode" = 1 ] && rescue "recovery requested"
+
+resolve() {
+	# $1 = PARTUUID. Wait at most ~20s for the device (bounded USB delay).
+	i=0
+	while [ $i -lt 40 ]; do
+		dev=$(blkid -c /dev/null -t PARTUUID="$1" -o device 2>/dev/null)
+		case "$dev" in
+			*'
+'*) return 1 ;;
+			/dev/*) [ -b "$dev" ] && { echo "$dev"; return 0; } ;;
+		esac
+		sleep 0.5
+		i=$((i+1))
+	done
+	return 1
+}
+
+[ -n "$root_uid" ] || rescue "missing root=PARTUUID"
+SYSPART=$(resolve "$root_uid") || rescue "PARTUUID $root_uid missing or ambiguous"
+
+echo "       [1/3]  Disque systeme   $SYSPART"
+mount -t ext4 -o ro,noload "$SYSPART" /run/aios-slot || rescue "cannot mount system slot"
+echo "       [2/3]  Montage          SquashFS"
+mount -t squashfs -o ro,loop /run/aios-slot/boot/rootfs.squashfs /newroot ||
+	rescue "cannot mount the slot SquashFS"
+
+[ -x /newroot/sbin/init ] || rescue "/sbin/init missing in rootfs"
+for dir in proc sys dev run; do
+	[ -d "/newroot/$dir" ] || rescue "mountpoint /$dir missing in rootfs"
+done
+for dir in run sys dev proc; do
+	mount --move "/$dir" "/newroot/$dir" || rescue "cannot move /$dir"
+done
+exec switch_root /newroot /sbin/init

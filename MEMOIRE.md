@@ -1,0 +1,94 @@
+# IAOs / Nodia Studio — mémoire de travail
+
+## 12 décembre 2026 — reprise
+
+- Lire `AGENTS.md`. Revue indépendante par `controle-iaos` (GPT-6.1 Terra).
+  Le profil est à la demande, pas un service de surveillance permanent.
+- Projet local sans historique Git. `output-cpu/` est la sortie Buildroot ;
+  `dl/` est partagé. Ne pas lancer `clean` pour changer l'overlay. Les
+  paquets locaux modifiés nécessitent leur cible `*-rebuild` avant le
+  réassemblage. Images et sessions tmux ne changent pas de version ensemble.
+- Priorités utilisateur : console autonome FR/EN, modèles installés depuis
+  IAOs, API réseau après activation, Live USB et mini-installateur par IP.
+  Pas d’annonce « prêt » sur la seule présence de commandes.
+- Hôte : QEMU TCG. `aios-cpu` et `nodia` sont des sessions utilisateur
+  potentiellement anciennes. Ne pas les interrompre. Tests sur copies.
+
+### Preuves et limites
+
+- CPU Linux 6.18.66, BIOS et UEFI, accès SSH par clé : `logs/boot-cpu-*.log`.
+  Console ASCII et menu : `logs/console-*.log`. Images CPU successives.
+- `tests/inference-qemu.py` / `logs/inference-qemu.log` : copie de l’image
+  CPU, téléchargement de stories260K (1 185 376 octets) **dans la VM**,
+  SHA256, génération HTTP de 8 tokens sans AVX ni SSE4.2, arrêt, génération
+  CLI et benchmark ; redémarrage UEFI, clé hôte et réglage des threads
+  conservés, autostart et requête locale. Aucun test LFM, GPU ou PC physique.
+- Échecs historiques : alerte de nuit incorrecte ; confusion noyau/headers ;
+  GRUB `efi_uga`, `/lib64`, loopback et option opkg corrigés. Installateur :
+  clés du manifeste divergentes puis `partprobe` occupé. Mini-installateur :
+  `libz.so.1` absent au chargement de Python. Vérifier chaque correction
+  par une installation et un redémarrage sans le support source.
+- `make disk` produit le disque de référence, `make live` et `make netboot`
+  les supports distincts. Serveur : `make serve IP=adresse_ipv4_locale`,
+  port 8090. Le manifeste du client réseau doit correspondre aux fichiers
+  servis. Ne pas confondre ce serveur et l'API d'inférence.
+- Restant : validation des supports, LAN, restauration A/B, Wi-Fi matériel,
+  Vulkan, tests de charge mémoire, reproductibilité et licences. Consulter
+  les entrées suivantes pour les résultats plus récents.
+
+### Contrôle indépendant GPT-6.1 Terra — 12 décembre
+
+- Première revue réalisée sur GPT-6.1 Terra en lecture seule (consigne de
+  session), puis profil persistant `controle-iaos` reconnu par
+  `opencode debug agents` avec `openai/gpt-6.1-terra`. Le contrôle confirme
+  la preuve CPU, pas l'installation ni le rollback. Aucune validation physique.
+- P0 signalés : swap actif, course d’identité du disque, média dupliqué.
+  Modifications : refuser le swap actif, lier sgdisk au descripteur ouvert,
+  revérifier diskseq/PARTUUID, bloquer les PARTUUID ambigus. Refaire les tests.
+- P1 : vérifier l'authenticité du retour arrière, la publication réseau
+  atomique et les scénarios d'interruption. Ne pas mêler des journaux de
+  versions différentes. Contrôle de la nouvelle image encore nécessaire.
+- Après inclusion des dépendances Python, le mini-installateur atteint la
+  saisie de l'IP. Le test a ensuite attendu un choix Ethernet à cause de
+  `sit0` ; filtre corrigé dans le code, à retester. LAN et activation du
+  modèle à la sélection en cours d'intégration.
+
+### Point urgent — 12 décembre
+
+- QEMU : installation réseau BIOS puis Live UEFI réussies sur disques jetables,
+  redémarrés chacun en BIOS et UEFI (`logs/media-netboot-bios.log`,
+  `logs/media-live-uefi.log`).
+- `tests/inference-qemu.py` réussi : sélection, HTTP externe via redirection
+  QEMU 401 sans clé, 200 avec clé, retour local et redémarrage UEFI
+  (`logs/lan-acceptance.log`). Pas de test physique.
+- Images QEMU/netinstall corrompues par automontage hôte supprimées.
+  `work/aios-live-cpu.img` et `work/aios-nodia.img` conservés (sessions tmux).
+  Scripts corrigés : ext4 peuplé après détachement, publication netinstall
+  atomique. À valider par une nouvelle génération propre.
+- Build incrémental Vulkan relancé après interruption (timeout wrapper) pendant
+  téléchargement Mesa (`dri.freedesktop.org` lent). Watcher réarmé, statut dans
+  `logs/vulkan-build.status`. Pas encore terminé.
+- LFM : non téléchargé/testé, mais pas jugé incompatible. stories260K (petit
+  GGUF) a été validé en génération CPU ; tout modèle GGUF compatible llama.cpp
+  reste à tester réellement (taille/RAM/CPU/Vulkan).
+
+### 12 décembre — correction du faux succès Vulkan
+
+- `logs/vulkan-build.log:11425-11441` : CMake ne trouve pas SPIRV-Headers,
+  make retourne 2. Le script `work/finish-vulkan.sh` a poursuivi l’assemblage
+  malgré l’erreur puis écrit DONE. Statut rectifié manuellement. Ne pas réutiliser ce script.
+- Les trois SHA256 correspondent. `unsquashfs -l images/netinstall/rootfs.squashfs`
+  montre ANV, RADV, ICD, loader et vulkaninfo mais aucun libggml-vulkan.
+  Images de 15:51–15:52 non validées sous QEMU. Seuls les résultats des
+  versions CPU antérieures sont acquis. A/B et matériel restent à vérifier.
+
+### 12 décembre — arrêt et plan
+
+- Compilation arrêtée à la demande (code 143). Images et netinstall supprimées.
+- Modifiés depuis, non testés : SPIRV-Headers, check-rootfs, swap 16 Gio,
+  menu swap, DHCP/Wi-Fi, Vulkan auto, mmap.
+- `PLAN.md` : plan complet V1. Ne rien exécuter avant le GO utilisateur.
+- Constat `output-cpu/target` : clang/ld/make/git/node présents mais ni
+  stdio.h, ni crt1.o, ni libc.so, ni cmake/pkg-config/pip. Compilation
+  native jamais testée et non fonctionnelle. Installateur de sources absent.
+  Ajouté au plan : B16, D15–D17, phase 6 bis (C1–C12), tests T31–T34.

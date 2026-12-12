@@ -1,0 +1,23 @@
+#!/bin/sh
+# Persistent, machine-unique SSH host keys and authorized_keys.
+# Keys live on CFG; never embedded in the reproducible image.
+
+mountpoint -q /cfg || { echo "aios-ssh: /cfg not mounted, SSH disabled"; exit 0; }
+
+mkdir -p /cfg/ssh
+# sshd opens authorized_keys as aios. Allow traversal, not listing or writing.
+chown root:root /cfg/ssh
+chmod 711 /cfg/ssh
+
+if [ ! -f /cfg/ssh/ssh_host_ed25519_key ]; then
+	ssh-keygen -q -t ed25519 -N '' -C "aios@$(hostname)" \
+		-f /cfg/ssh/ssh_host_ed25519_key
+fi
+chmod 600 /cfg/ssh/ssh_host_ed25519_key
+chmod 644 /cfg/ssh/ssh_host_ed25519_key.pub
+
+if [ -f /cfg/ssh/authorized_keys ]; then
+	chmod 644 /cfg/ssh/authorized_keys
+fi
+
+mkdir -p /run/sshd

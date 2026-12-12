@@ -1,0 +1,5 @@
+config BR2_PACKAGE_AIOS_INSTALLER
+	bool "aios-installer"
+	help
+	  Bilingual (FR/EN) CLI installer and live diagnostics.
+	  No graphical interface.

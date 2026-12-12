@@ -1,0 +1,8 @@
+#!/bin/sh
+case "$1" in
+	bound|renew)
+		ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}" up || exit 1
+		[ -z "$router" ] || ip route replace default via "${router%% *}" dev "$interface"
+		;;
+esac
+exit 0

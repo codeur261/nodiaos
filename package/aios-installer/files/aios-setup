@@ -1,0 +1,154 @@
+#!/bin/sh
+set -u
+
+case "${1:-${AIOS_LANG:-fr}}" in
+	--fr|fr|fr_*) lang=fr ;;
+	--en|en|en_*|C|POSIX) lang=en ;;
+	*) lang=fr ;;
+esac
+export AIOS_LANG=$lang
+
+text() {
+	if [ "$lang" = fr ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
+
+if [ ! -t 0 ] || [ ! -t 2 ] || [ "${TERM:-dumb}" = dumb ]; then
+	echo "$(text 'An interactive terminal is required. Text report:' 'Terminal interactif requis. Diagnostic texte :') aios-install --$lang" >&2
+	exit 1
+fi
+
+box() {
+	dialog --backtitle 'AIOS' --title "$1" --msgbox "$2" 15 74
+}
+
+report() {
+	title=$1
+	shift
+	"$@" 2>&1 | dialog --backtitle 'AIOS' --title "$title" --programbox 22 78
+}
+
+network_report() {
+	ip -brief address
+	printf '\n'
+	ip route show
+}
+
+disk_report() {
+	lsblk -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS
+}
+
+model_report() {
+	if mountpoint -q /data; then
+		df -h /data
+		printf '\n'
+		find /data/models -maxdepth 1 -name '*.gguf' -print
+	else
+		text 'DATA is not mounted.' 'La partition DATA n’est pas montée.'
+		printf '\n'
+	fi
+}
+
+ssh_report() {
+	printf '%s\n' "$(text 'SSH host fingerprint:' 'Empreinte de la clé hôte SSH :')"
+	if [ -r /cfg/ssh/ssh_host_ed25519_key.pub ]; then
+		ssh-keygen -lf /cfg/ssh/ssh_host_ed25519_key.pub
+	else
+		printf '%s\n' "$(text 'No persistent host key.' 'Aucune clé hôte persistante.')"
+	fi
+}
+
+guided_installation() {
+	report "$(text 'Available disks' 'Disques disponibles')" install-os "--$lang" list || return
+	target=$(dialog --stdout --inputbox "$(text 'Target disk path (all data will be erased). Cancel to exit.' \
+		'Disque cible (effacement complet). Annuler pour quitter.')" 10 72) || return
+	[ -n "$target" ] && console_run install-os "--$lang" "$target"
+}
+
+console_run() {
+	clear
+	"$@"
+	printf '\n%s' "$(text 'Press Enter to return.' 'Entrée pour revenir au menu.')"
+	read -r ignored
+}
+
+ai_menu() {
+	while action=$(dialog --stdout --no-tags --title 'llama.cpp' --menu \
+		"$(text 'Models and server' 'Modèles et serveur')" 20 74 12 \
+		list "$(text 'Installed models' 'Modèles installés')" \
+		pull "$(text 'Download from catalog' 'Télécharger depuis le catalogue')" \
+		import "$(text 'Import a GGUF file' 'Importer un fichier GGUF')" \
+		use "$(text 'Select a model' 'Choisir le modèle actif')" \
+		config "$(text 'View settings' 'Voir les réglages')" \
+		set "$(text 'Change settings' 'Modifier les réglages')" \
+		start "$(text 'Start server' 'Démarrer le serveur')" \
+		status "$(text 'Server status' 'État du serveur')" \
+		stop "$(text 'Stop server' 'Arrêter le serveur')" \
+		chat "$(text 'Direct chat' 'Discussion directe')" \
+		logs "$(text 'Logs' 'Journal')"); do
+		case "$action" in
+			pull|import|use)
+				case "$action" in
+					pull) report Catalogue model "--$lang" search ;;
+					use) report GGUF model "--$lang" list ;;
+				esac
+				arg=$(dialog --stdout --inputbox "$(text 'Model ID, filename or import path' \
+					'Identifiant, fichier ou chemin à importer')" 9 68) || continue
+				console_run model "--$lang" "$action" "$arg" ;;
+			set)
+				key=$(dialog --stdout --menu "$(text 'Parameter' 'Paramètre')" 14 60 6 \
+					context "tokens" threads CPU memory MiB port HTTP autostart "on/off") || continue
+				value=$(dialog --stdout --inputbox "$key" 9 60) || continue
+				console_run ai "--$lang" set "$key" "$value" ;;
+			*) console_run ai "--$lang" "$action" ;;
+		esac
+	done
+}
+
+swap_menu() {
+	current=$(ram "--$lang" swap 2>&1) || { box Swap "$current"; return; }
+	action=$(dialog --stdout --no-tags --title Swap --menu "$current" 19 76 3 \
+		set "$(text 'Size and swappiness' 'Taille et préférence de swap')" \
+		reset "$(text 'Defaults: 16 GiB, 60' 'Réglages par défaut : 16 Gio, 60')") || return
+	if [ "$action" = reset ]; then
+		size=16
+		tuning=60
+	else
+		size=$(dialog --stdout --inputbox "$(text 'Size in GiB (1–256)' 'Taille en Gio (1–256)')" 9 64) || return
+		tuning=$(dialog --stdout --inputbox "$(text 'Swappiness 1–200. Higher favors swap. Default: 60.' \
+			'Swappiness 1–200. Plus élevé = swap favorisé. Défaut : 60.')" 10 68) || return
+	fi
+	dialog --yesno "$(text 'Apply at next boot?' 'Appliquer au prochain démarrage ?') $size GiB / $tuning" 9 68 || return
+	console_run ram "--$lang" swap "$size" "$tuning"
+}
+
+while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
+	--title "$(text 'AIOS setup' 'Configuration AIOS')" \
+	--cancel-label "$(text 'Exit' 'Quitter')" \
+	--menu "$(text 'Choose a section' 'Choisissez une rubrique')" 19 76 9 \
+	ai "$(text 'AI, models and API' 'IA, modèles et API')" \
+	swap "$(text 'Memory and swap' 'Mémoire et swap')" \
+	install "$(text 'Install to disk' 'Installer sur disque')" \
+	hardware "$(text 'Hardware and requirements' 'Matériel et prérequis')" \
+	disks "$(text 'Disks and partitions' 'Disques et partitions')" \
+	network "$(text 'Network status' 'État du réseau')" \
+	ssh "$(text 'SSH host fingerprint' 'Empreinte SSH de la machine')" \
+	models "$(text 'Local models and free space' 'Modèles locaux et espace libre')" \
+	packages "$(text 'Installed applications' 'Applications installées')" \
+	language "$(text 'Switch to French' 'Passer en anglais')"); do
+	case "$choice" in
+		ai) ai_menu ;;
+		swap) swap_menu ;;
+		install) guided_installation ;;
+		hardware) report "$(text 'Hardware' 'Matériel')" aios-hwdetect "--$lang" ;;
+		disks) report "$(text 'Disks' 'Disques')" disk_report ;;
+		network) report "$(text 'Network' 'Réseau')" network_report ;;
+		ssh) report SSH ssh_report ;;
+		models) report "$(text 'Models' 'Modèles')" model_report ;;
+		packages) report "$(text 'Applications' 'Applications')" aios-pkg list-installed ;;
+		language)
+			if [ "$lang" = fr ]; then lang=en; else lang=fr; fi
+			AIOS_LANG=$lang
+			if [ "$(id -u)" = 0 ]; then lang "$lang"; fi ;;
+	esac
+done
+clear

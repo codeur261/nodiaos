@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+
+target=$1
+staging=$2
+host=$3
+compiler=$4
+triple=$5
+clang_version=$6
+sdk="$target/opt/aios-sdk"
+sysroot="$sdk/sysroot"
+
+gcc_lib=$("$compiler" -print-libgcc-file-name)
+gcc_dir=${gcc_lib%/*}
+gcc_version=${gcc_dir##*/}
+cxx_headers="$host/$triple/include/c++/$gcc_version"
+if [ ! -d "$cxx_headers" ]; then
+	cxx_headers="$staging/usr/include/c++/$gcc_version"
+fi
+
+install -D -m 0755 "$staging/usr/bin/clang-$clang_version" "$sdk/bin/clang"
+ln -sfn clang "$sdk/bin/clang++"
+mkdir -p "$sdk/lib/clang" "$sdk/lib/gcc/$triple/$gcc_version" \
+	"$sysroot/usr/include" "$sysroot/usr/lib" "$sysroot/lib"
+cp -a "$staging/usr/lib/clang/$clang_version" "$sdk/lib/clang/"
+cp -aL "$cxx_headers" "$sdk/include-c++"
+cp -aL "$gcc_lib" "$gcc_dir"/crt*.o "$sdk/lib/gcc/$triple/$gcc_version/"
+cp -aL "$staging/usr/include/." "$sysroot/usr/include/"
+
+# Keep headers and link-time files outside /usr so Buildroot's target
+# finalization does not remove them. Use the image's shared libraries at runtime.
+for dir in lib usr/lib; do
+	for file in "$staging/$dir"/{*.o,libc*.so*,libm*.so*,libdl*.so*,libpthread*.so*,librt*.so*,libgcc_s.so*,libstdc++.so*,ld-linux*.so*}; do
+		[ -f "$file" ] || continue
+		cp -L "$file" "$sysroot/$dir/"
+	done
+done
+ln -sfn lib "$sysroot/lib64"
+ln -sfn lib "$sysroot/usr/lib64"
+
+for driver in clang clang++ cc c++; do
+	mode=clang
+	case "$driver" in clang++|c++) mode=clang++ ;; esac
+	sed -e "s/@TRIPLE@/$triple/g" -e "s/@GCC_VERSION@/$gcc_version/g" \
+		-e "s/@DRIVER@/$mode/g" "$(dirname "$0")/driver" > "$target/usr/bin/$driver"
+	chmod 0755 "$target/usr/bin/$driver"
+done

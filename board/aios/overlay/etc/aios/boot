@@ -1,0 +1,6 @@
+#!/bin/sh
+echo '       [3/3]  Services         Nodia Studio'
+umask 077
+: > /run/boot.log || exec /etc/init.d/rcS
+umask 022
+/etc/init.d/rcS >>/run/boot.log 2>&1 || cat /run/boot.log

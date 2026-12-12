@@ -1,0 +1,5 @@
+config BR2_PACKAGE_AIOS_RUNTIME
+	bool "aios-runtime"
+	help
+	  AIOS inference service: dedicated user, cgroup memory
+	  limit, llama-server on localhost, persistent config.

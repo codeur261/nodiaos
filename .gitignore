@@ -1,0 +1,15 @@
+# Buildroot source (récupéré via sources.lock, non versionné)
+/buildroot/
+# Sorties de build et cache
+/output-*/
+/dl/
+# Images et artefacts produits
+/images/
+/work/
+/logs/
+# Sources épinglées (tarballs)
+/dist/sources/
+# Poids téléchargés et caches Python locaux
+/models/
+__pycache__/
+*.pyc

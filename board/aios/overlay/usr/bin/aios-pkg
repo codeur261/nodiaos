@@ -1,0 +1,58 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	printf '%s\n' 'Usage: aios-pkg update | list | list-installed' \
+		'       aios-pkg install NAME|./FILE.ipk [...] | remove NAME [...]'
+}
+
+command=${1:-help}
+case "$command" in
+	help|-h|--help) usage; exit 0 ;;
+	update|list|list-installed) [ "$#" -eq 1 ] || { usage >&2; exit 2; } ;;
+	install|remove) [ "$#" -ge 2 ] || { usage >&2; exit 2; } ;;
+	*) usage >&2; exit 2 ;;
+esac
+shift
+
+for argument do
+	case "$argument" in
+		-*|*://*) echo "aios-pkg: unexpected option or URL: $argument" >&2; exit 2 ;;
+	esac
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "aios-pkg: run as root from the admin console" >&2
+	exit 1
+fi
+if ! mountpoint -q /data; then
+	echo "aios-pkg: persistent partition /data is not mounted" >&2
+	exit 1
+fi
+
+root=/data/apps
+mkdir -p "$root/var/tmp"
+exec 9>>"$root/.aios-pkg.lock"
+flock -x 9
+
+config=$(mktemp "$root/var/tmp/opkg.conf.XXXXXX")
+trap 'rm -f -- "$config"' EXIT
+cat /etc/aios/opkg.conf > "$config"
+
+feeds=/cfg/aios/opkg-feeds.conf
+if mountpoint -q /cfg && [ -f "$feeds" ]; then
+	awk '
+		/^[[:space:]]*($|#)/ { next }
+		NF == 3 && ($1 == "src" || $1 == "src/gz") &&
+			$2 ~ /^[A-Za-z0-9_.-]+$/ && $3 ~ /^https:\/\/[^[:space:]]+$/ { print; next }
+		{ exit 1 }
+	' "$feeds" >> "$config" || {
+		echo "aios-pkg: invalid HTTPS feed declaration in $feeds" >&2
+		exit 1
+	}
+elif [ "$command" = update ]; then
+	echo "aios-pkg: no repository configured in $feeds" >&2
+	exit 1
+fi
+
+TMPDIR="$root/var/tmp" /usr/bin/opkg --conf "$config" --offline-root "$root" "$command" "$@"

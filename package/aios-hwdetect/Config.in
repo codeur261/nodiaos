@@ -1,0 +1,5 @@
+config BR2_PACKAGE_AIOS_HWDETECT
+	bool "aios-hwdetect"
+	help
+	  AIOS hardware report: CPU/flags, RAM, disks, network,
+	  GPU and Vulkan capability. CLI only.

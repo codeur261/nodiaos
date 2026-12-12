@@ -1,0 +1,3 @@
+# Utilisateur dédié au moteur d'inférence (accès DRM/Vulkan via video,render)
+- -1 render -1 - - - - GPU render nodes
+aios -1 aios -1 * /home/aios /bin/sh video,render AIOS inference runtime

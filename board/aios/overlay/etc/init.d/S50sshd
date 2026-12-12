@@ -1,0 +1,9 @@
+#!/bin/sh
+# SSH: keys only, no passwords, no root login.
+[ -x /usr/sbin/sshd ] || exit 0
+if [ ! -f /cfg/ssh/ssh_host_ed25519_key ]; then
+	echo "aios-sshd: host key missing (/cfg not mounted?) - SSH disabled"
+	exit 0
+fi
+mkdir -p /run/sshd
+/usr/sbin/sshd

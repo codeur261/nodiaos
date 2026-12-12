@@ -1,0 +1,15 @@
+#!/bin/sh
+# ASCII only, including on the early VGA and serial consoles.
+line() {
+	printf '   \033[1;31m%-21s\033[1;36m%s\033[0m\n' "$1" "$2"
+}
+line '  \           /' ''
+line '   `-.     .-`' ' _____      _       ___'
+line '      \   /'    '   |       / \     /   \     ___'
+line '    .-(o o)-.'  '   |      /___\   |     |   / __|'
+line '  _/ /-----\ \_' '   |     /     \   \___/    \__ \'
+line '    /   |   \'  ' -----                      |___/'
+line ' --<    |    >--' ''
+line '    \   |   /'  ' N O D I A   /   S T U D I O'
+line '  _/ \__|__/ \_' ''
+line '      /   \' ''

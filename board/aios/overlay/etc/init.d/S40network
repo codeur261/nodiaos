@@ -1,0 +1,80 @@
+#!/bin/sh
+# Network configuration. Reads /cfg/aios/network.conf if present:
+#   MODE=dhcp|static
+#   IFACE=eth0
+#   ADDRESS=192.168.1.50/24
+#   GATEWAY=192.168.1.1
+#   DNS="1.1.1.1 9.9.9.9"
+#   WIFI_SSID=... WIFI_PSK=...
+# Fallback: DHCP on every wired interface.
+
+CONF=/cfg/aios/network.conf
+MODE=dhcp
+IFACE=""
+ADDRESS=""
+GATEWAY=""
+DNS=""
+WIFI_SSID=""
+WIFI_PSK=""
+[ -r "$CONF" ] && . "$CONF"
+
+mkdir -p /run
+ip link set lo up || exit 1
+[ -L /etc/resolv.conf ] || { rm -f /etc/resolv.conf; ln -s /run/resolv.conf /etc/resolv.conf; }
+
+if [ -r /cfg/aios/network.json ]; then
+	/usr/bin/net boot && exit 0
+	echo 'AIOS: network profile failed; trying wired DHCP'
+fi
+
+wired_ifaces() {
+	for n in /sys/class/net/*; do
+		[ -e "$n" ] || continue
+		i=${n##*/}
+		[ "$i" = lo ] && continue
+		[ -e "$n/device" ] || continue
+		[ -d "$n/wireless" ] && continue
+		echo "$i"
+	done
+}
+
+wireless_ifaces() {
+	for n in /sys/class/net/*; do
+		[ -e "$n" ] || continue
+		i=${n##*/}
+		[ -d "$n/wireless" ] && echo "$i"
+	done
+}
+
+if [ -n "$WIFI_SSID" ]; then
+	for w in $(wireless_ifaces); do
+		[ -n "$IFACE" ] && [ "$w" != "$IFACE" ] && continue
+		cat > /run/wpa_supplicant.conf <<EOF
+ctrl_interface=/run/wpa_supplicant
+update_config=1
+network={
+	ssid="$WIFI_SSID"
+	psk="$WIFI_PSK"
+}
+EOF
+		ip link set "$w" up
+		wpa_supplicant -B -i "$w" -c /run/wpa_supplicant.conf
+		IFACE=$w
+		break
+	done
+fi
+
+[ -n "$IFACE" ] || IFACE=$(wired_ifaces | head -n1)
+[ -n "$IFACE" ] || { echo "aios-net: no interface"; exit 0; }
+ip link set "$IFACE" up
+
+if [ "$MODE" = static ] && [ -n "$ADDRESS" ]; then
+	ip addr add "$ADDRESS" dev "$IFACE" 2>/dev/null || true
+	[ -n "$GATEWAY" ] && ip route add default via "$GATEWAY" 2>/dev/null || true
+	: > /run/resolv.conf
+	for d in $DNS; do echo "nameserver $d" >> /run/resolv.conf; done
+else
+	udhcpc -b -i "$IFACE" -s /usr/share/udhcpc/default.script
+fi
+
+# S49chronyd handles time sync without blocking the console.

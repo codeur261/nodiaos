@@ -1,0 +1,8 @@
+Port 22
+HostKey /cfg/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /cfg/ssh/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers aios
+Subsystem sftp internal-sftp

@@ -1,0 +1,8 @@
+#!/bin/sh
+sdk=/opt/aios-sdk
+if [ '@DRIVER@' = clang++ ]; then
+	set -- -nostdinc++ -isystem "$sdk/include-c++" \
+		-isystem "$sdk/include-c++/@TRIPLE@" -isystem "$sdk/include-c++/backward" "$@"
+fi
+exec "$sdk/bin/@DRIVER@" --target=@TRIPLE@ --sysroot="$sdk/sysroot" \
+	--gcc-install-dir="$sdk/lib/gcc/@TRIPLE@/@GCC_VERSION@" -B/usr/bin "$@"

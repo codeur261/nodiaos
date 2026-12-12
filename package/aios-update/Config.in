@@ -1,0 +1,4 @@
+config BR2_PACKAGE_AIOS_UPDATE
+	bool "aios-update"
+	help
+	  A/B slot update and rollback tool.

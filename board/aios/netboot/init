@@ -1,0 +1,32 @@
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export HOME=/root
+export LANG=C.UTF-8
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o size=32m tmpfs /run
+ip link set lo up
+mkdir -p /run/aios-slot /run/nodia
+read -r cmdline </proc/cmdline
+for arg in $cmdline; do
+	case "$arg" in aios.media=*) media=${arg#aios.media=} ;; esac
+done
+sh /logo
+echo 'IAOs / Nodia Studio   -   Installation réseau / Network install'
+while read -r module; do
+	insmod "$module" 2>>/run/drivers.log
+done </drivers.list
+i=0
+while [ "$i" -lt 20 ]; do
+	dev=$(blkid -c /dev/null -o device -t "PARTUUID=$media")
+	case "$dev" in *'
+'*) echo 'PARTUUID ambigu : installation bloquée'; exec sh ;; esac
+	if [ -b "$dev" ] && mount -t vfat -o ro,nodev,nosuid,noexec "$dev" /run/aios-slot; then
+		exec python3 -I -u /usr/lib/nodia/netboot.py
+	fi
+	i=$((i+1))
+	sleep 1
+done
+echo 'Support USB absent ou ambigu. Installation bloquée.'
+exec sh

@@ -1,0 +1,6 @@
+source "$BR2_EXTERNAL_AIOS_PATH/package/llamacpp/Config.in"
+source "$BR2_EXTERNAL_AIOS_PATH/package/aios-native-sdk/Config.in"
+source "$BR2_EXTERNAL_AIOS_PATH/package/aios-hwdetect/Config.in"
+source "$BR2_EXTERNAL_AIOS_PATH/package/aios-runtime/Config.in"
+source "$BR2_EXTERNAL_AIOS_PATH/package/aios-installer/Config.in"
+source "$BR2_EXTERNAL_AIOS_PATH/package/aios-update/Config.in"

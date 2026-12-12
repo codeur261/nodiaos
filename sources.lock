@@ -1,0 +1,53 @@
+# AIOS sources.lock
+# Références réellement utilisées par le build. Mettre à jour à chaque changement.
+# verified: sha256 calculé localement sur le tarball téléchargé.
+
+[buildroot]
+version = 2026.11
+url = https://buildroot.org/downloads/buildroot-2026.11.tar.xz
+sha256 = 55ca95e9c864403ebd87e346110a68d8c079644e9922cd886872674e4797d616
+verified = yes
+
+[linux]
+version = 6.18.66
+branch = 6.18 LTS
+url = https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.66.tar.xz
+sha256 = (vérifié au téléchargement, voir output-cpu/build/linux-6.18.66/.stamp_downloaded)
+verified = pending
+
+[llama.cpp]
+version = v1.1.1
+url = https://github.com/ggml-org/llama.cpp/archive/refs/tags/v1.1.1.tar.gz
+sha256 = fc070bab744397dba8bff7caf1b14346ff6305418da6a456ac5b74e293e4ed7b
+verified = yes
+
+[mesa]
+version = 26.2.8
+url = https://archive.mesa3d.org/mesa-26.2.8.tar.xz
+verified = pending
+
+[grub]
+version = 2.16
+url = https://gitlab.freedesktop.org/api/v4/projects/26558/packages/generic/source-assets/grub-2.16/grub-2.16.tar.xz
+verified = pending
+
+[openssh]
+version = 10.6p2
+verified = pending
+
+[python3]
+version = 3.14.10
+verified = pending
+
+[nodejs]
+version = voir package/nodejs/nodejs.mk (Buildroot 2026.11)
+verified = pending
+
+[opkg]
+version = 0.7.0
+url = https://downloads.yoctoproject.org/releases/opkg/opkg-0.7.0.tar.gz
+hash_source = Buildroot 2026.11 package/opkg/opkg.hash
+verified = yes
+
+# Profil CPU: x86-64 base (-march=x86-64, SSE2), pas d'AVX/AVX2/FMA/F16C/SSE4.2 obligatoire.
+# GGML_NATIVE=OFF, variantes CPU dispatchées au runtime via GGML_CPU_ALL_VARIANTS + GGML_BACKEND_DL.

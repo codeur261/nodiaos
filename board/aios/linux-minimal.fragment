@@ -1,0 +1,130 @@
+# AIOS - noyau minimal (fragment appliqué sur x86_64_defconfig)
+# Objectif: petit noyau, boot BIOS+UEFI, pas d'AVX requis pour l'OS, pilotes
+# de compatibilité en modules. Les pilotes critiques de démarrage sont intégrés.
+
+# --- Retirer les gros sous-systèmes non nécessaires ---
+# CONFIG_SOUND is not set
+# CONFIG_BT is not set
+# CONFIG_MEDIA_SUPPORT is not set
+# CONFIG_VIRTUALIZATION is not set
+# CONFIG_KVM is not set
+# CONFIG_FTRACE is not set
+# CONFIG_BPF_SYSCALL is not set
+# CONFIG_BPF_JIT is not set
+# CONFIG_DEBUG_KERNEL is not set
+# CONFIG_DEBUG_INFO is not set
+# CONFIG_HIBERNATION is not set
+# CONFIG_MAGIC_SYSRQ is not set
+# CONFIG_PROC_KCORE is not set
+
+# --- Fichiers systèmes promis ---
+CONFIG_EXT4_FS=y
+CONFIG_VFAT_FS=y
+CONFIG_MSDOS_FS=y
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_ZSTD=y
+CONFIG_BLK_DEV_LOOP=y
+
+# --- Démarrage / stockage (intégrés pour l'initramfs) ---
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_SCSI=y
+CONFIG_BLK_DEV_SD=y
+CONFIG_ATA=y
+CONFIG_SATA_AHCI=y
+CONFIG_ATA_PIIX=y
+CONFIG_BLK_DEV_NVME=y
+CONFIG_USB=y
+CONFIG_USB_XHCI_HCD=y
+CONFIG_USB_EHCI_HCD=y
+CONFIG_USB_OHCI_HCD=y
+CONFIG_USB_UHCI_HCD=y
+CONFIG_USB_STORAGE=y
+CONFIG_USB_UAS=y
+
+# --- Mémoire / supervision ---
+CONFIG_CGROUPS=y
+CONFIG_MEMCG=y
+CONFIG_ZRAM=m
+CONFIG_ZSMALLOC=y
+CONFIG_ZSWAP=y
+
+# --- Console / graphique minimal ---
+CONFIG_VGA_CONSOLE=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_SYSFB_SIMPLEFB=y
+CONFIG_DRM=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_DRM_SIMPLEDRM=y
+CONFIG_DRM_I915=m
+CONFIG_DRM_AMDGPU=m
+CONFIG_DRM_AMDGPU_SI=y
+CONFIG_DRM_AMDGPU_CIK=y
+CONFIG_DRM_RADEON=m
+# CONFIG_DRM_NOUVEAU is not set
+
+# --- Réseau filaire courant (modules) ---
+CONFIG_E100=m
+CONFIG_E1000=m
+CONFIG_E1000E=m
+CONFIG_IGB=m
+CONFIG_IGC=m
+CONFIG_R8169=m
+CONFIG_8139TOO=m
+CONFIG_TIGON3=m
+CONFIG_SKY2=m
+CONFIG_FORCEDETH=m
+CONFIG_ATL1=m
+CONFIG_ATL1E=m
+CONFIG_ATL1C=m
+CONFIG_VIA_RHINE=m
+
+# --- Ethernet USB courant (modules) ---
+CONFIG_USB_RTL8152=m
+CONFIG_USB_NET_CDCETHER=m
+CONFIG_USB_NET_CDC_NCM=m
+CONFIG_USB_NET_AX8817X=m
+CONFIG_USB_NET_SMSC75XX=m
+CONFIG_USB_NET_SMSC95XX=m
+
+# --- Wi-Fi (pilotes; firmwares sélectionnés dans les defconfigs) ---
+CONFIG_CFG80211=m
+CONFIG_MAC80211=m
+CONFIG_IWLWIFI=m
+CONFIG_ATH9K=m
+CONFIG_ATH9K_HTC=m
+CONFIG_ATH10K=m
+CONFIG_ATH10K_PCI=m
+CONFIG_ATH10K_USB=m
+CONFIG_RTW88=m
+CONFIG_RTW88_PCI=m
+CONFIG_RTW88_8822BE=m
+CONFIG_RTW88_8822CE=m
+CONFIG_RTW88_8821CE=m
+CONFIG_RTW88_8723DE=m
+CONFIG_BRCMFMAC=m
+CONFIG_BRCMFMAC_PCIE=y
+CONFIG_BRCMFMAC_USB=y
+
+# --- Microcode ---
+CONFIG_MICROCODE=y
+CONFIG_MICROCODE_INTEL=y
+CONFIG_MICROCODE_AMD=y
+
+# --- Compression ---
+CONFIG_KERNEL_ZSTD=y
+# Modules non compressés individuellement: le rootfs SquashFS est déjà Zstd
+# et kmod/BusyBox modprobe du socle n'exigent ainsi pas libzstd au chargement.
+# CONFIG_MODULE_COMPRESS is not set
+
+# --- Systèmes de fichiers non promis (gain de build) ---
+# CONFIG_BTRFS_FS is not set
+# CONFIG_XFS_FS is not set
+# CONFIG_F2FS_FS is not set
+# CONFIG_NTFS3_FS is not set
+# CONFIG_NFS_FS is not set
+# CONFIG_CIFS is not set
+# CONFIG_ISO9660_FS is not set
+# CONFIG_UDF_FS is not set

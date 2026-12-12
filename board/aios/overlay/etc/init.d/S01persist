@@ -1,0 +1,59 @@
+#!/bin/sh
+# Mount persistent partitions (CFG, DATA) selected by PARTUUID on cmdline.
+# Written by the installer / image builder: aios.cfg=PARTUUID=..., aios.data=PARTUUID=...
+
+[ "$1" = start ] || exit 0
+read -r cmdline < /proc/cmdline
+cfg_uuid=""
+data_uuid=""
+for arg in $cmdline; do
+	case "$arg" in
+		aios.cfg=PARTUUID=*) cfg_uuid=${arg#aios.cfg=PARTUUID=} ;;
+		aios.data=PARTUUID=*) data_uuid=${arg#aios.data=PARTUUID=} ;;
+	esac
+done
+
+wait_dev() {
+	uuid="$1"
+	i=0
+	while [ $i -lt 30 ]; do
+		dev=$(blkid -c /dev/null -t PARTUUID="$uuid" -o device 2>/dev/null)
+		case "$dev" in *'
+'*) return 1 ;; esac
+		[ -n "$dev" ] && { echo "$dev"; return 0; }
+		sleep 0.5
+		i=$((i+1))
+	done
+	return 1
+}
+
+mount_persist() {
+	uuid="$1"
+	dir="$2"
+	[ -n "$uuid" ] || return 0
+	mkdir -p "$dir"
+	mountpoint -q "$dir" && return 0
+	dev=$(wait_dev "$uuid") || { echo "aios: PARTUUID $uuid not found"; return 1; }
+	e2fsck -p "$dev" || [ "$?" = 1 ] || { echo "aios: check failed: $dev"; return 1; }
+	mount -t ext4 -o rw,noatime "$dev" "$dir" || return 1
+	return 0
+}
+
+case " $cmdline " in
+	*" aios.live=1 "*)
+		mount -t tmpfs -o size=8m,mode=0755 tmpfs /cfg || exit 1
+		mount -t tmpfs -o size=64m,mode=0755 tmpfs /data || exit 1
+		touch /run/aios-live ;;
+	*)
+		mount_persist "$cfg_uuid" /cfg
+		mount_persist "$data_uuid" /data ;;
+esac
+
+if mountpoint -q /data; then
+	mkdir -p /data/models /data/logs /data/import
+fi
+if mountpoint -q /cfg; then
+	mkdir -p /cfg/aios /cfg/ssh
+	chmod 700 /cfg/ssh
+fi
+/usr/bin/python3 -I /usr/lib/nodia/disk_swap.py || exit 1

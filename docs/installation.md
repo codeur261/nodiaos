@@ -1,0 +1,58 @@
+# Installation IAOs sur un autre PC
+
+Les deux supports sont des images disque USB brutes, pas des ISO. Depuis
+Linux Mint, utiliser **Disques → sélectionner la clé → Restaurer l’image
+disque**. Vérifier le modèle et la capacité de la clé avant de confirmer :
+son contenu sera remplacé. Copier simplement le fichier sur la clé ne suffit
+pas. Conserver une sauvegarde du PC cible ; l’installateur utilise le disque
+entier. Secure Boot désactivé, BIOS ou UEFI x86-64.
+
+## Hors ligne : `images/aios-live.img`
+
+1. Après `make cpu`, exécuter `make live`. Contrôle depuis la racine du
+   projet : `sha256sum -c images/aios-live.img.sha256`.
+2. Démarrer sur la clé, choisir **Live USB / Installation**. CFG et DATA
+   sont temporaires en RAM. Les choix et fichiers Live ne sont pas transférés.
+3. `os` → **Installer sur disque** ou `os install` pour afficher les cibles.
+   `install-os /dev/…` attend le chemin exact de la liste, pas une partition.
+4. Contrôler les identifiants, les partitions et la taille en octets.
+   Recopier la phrase `ERASE …` uniquement pour effacer le disque choisi.
+   Une autre réponse annule. Après le message de fin, éteindre, retirer la
+   clé et redémarrer sur le disque.
+
+## Avec un serveur : `images/aios-netboot.img`
+
+1. Sur le PC qui possède les artefacts, lancer `make netboot`, puis
+   `sha256sum -c images/aios-netboot.img.sha256`. L'image et le contenu de
+   `images/netinstall/` forment un ensemble. Ne pas les remplacer pendant
+   une installation. La clé contient les empreintes des trois fichiers.
+2. Relever l'adresse du PC avec `ip -br -4 addr`. Depuis le projet, lancer
+   `make serve IP=192.168.1.178` en remplaçant l'exemple par l'IPv4 actuelle.
+   Garder ce terminal ouvert. Serveur HTTP en lecture seule, TCP 8090,
+   réservé au réseau local de confiance. Arrêt : Ctrl+C. Le port 8090 est
+   indépendant du serveur d’inférence 8080.
+3. Démarrer la clé sur le PC cible relié en Ethernet. Choisir **Installation
+   réseau** (entrée série `s` seulement pour la console série). Saisir l'IPv4
+   du serveur sans `http://` ni port. Choisir l'interface si plusieurs sont
+   proposées. DHCP par défaut, configuration manuelle si DHCP échoue.
+4. Après `HTTP OK`, choisir le disque et confirmer comme pour le Live.
+   Les fichiers sont transférés directement sur le disque, vérifiés puis
+   recopiés vers le second slot. Aucun modèle n’est fourni. Si la connexion
+   est interrompue après confirmation, le disque peut rester incomplet :
+   corriger la connexion et recommencer depuis la clé.
+
+Le serveur et le client sont deux machines distinctes ; pour installer sur
+le PC qui héberge le serveur, utiliser la clé autonome ou un second serveur.
+Le mini-support n’est pas un démarrage PXE et ne configure pas le Wi-Fi.
+Limites : 2 cœurs, 4 Gio de RAM minimum, cible ≥ 20 Gio à secteurs logiques de
+512 octets, sans montage, swap actif ni dépendance au système démarré.
+Le système installé réserve 16 Gio dans `/data/.aios-swap` et active le
+swap à chaque démarrage, même sans modèle. Vérifier avec `cat /proc/swaps`.
+Prévoir de la place supplémentaire pour les modèles. En Live, aucun swap
+interne n'est activé.
+
+Dans `os` → **Mémoire et swap**, consulter le swap actif, modifier sa taille
+(1 à 256 Gio selon l’espace libre) et la préférence Linux `swappiness`
+(1 à 200), ou restaurer les valeurs 16 Gio / 60. Application au prochain
+démarrage. En console : `ram swap` pour consulter, `ram swap 8 40` pour
+enregistrer 8 Gio et une préférence de 40. Le swap reste activé.
