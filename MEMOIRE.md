@@ -171,3 +171,94 @@
   Repli de configuration sur échec de Vulkan forcé, persistance et reset.
   Voir `logs/profiles-result.log`, `logs/profiles-qemu.log`. Aucun essai
   d’accélération Vulkan ni de certification dans ce passage.
+
+### V1 — profils et administration
+
+- `tests/memory-qemu.py --profiles` code 0, SHA256 `logs/profiles-qemu.log`
+  `712857c123f4054f47ae496f5d2bf4dacd710bae66b6571730d42853ad8bc546`.
+  Menu avancé, trois formats KV avec traces par lancement, T37 (2 actifs,
+  1 différé, 3 × 128 tokens), génération limitée à 5, veille et réveil.
+  Restauration du lien de sélection testée par exception injectée.
+- `tests/memory-qemu.py --access` code 0, SHA256 `logs/access-qemu.log`
+  `370ccb401200398604ba45e1547537e8f5bbfdf2527da93bca9dc0573ef24996`.
+  Trois boots directs, menus FR/EN, SSH admin uniquement par clé, refus de
+  l’ancien compte, arrêt persistant, vérification du secret par libcrypt,
+  quatre erreurs simples injectées. Configurations CPU/Full résolues avec
+  root verrouillé et sudo activé, visudo hôte OK, contrôle de permissions
+  testé sur SquashFS synthétique. Pas de sudo cible dans cet essai.
+- Contre-revue `controle-iaos` : débit nul à l’instant de lecture, mémoire
+  libérée à mesurer ; coupure et double échec d’activation à tester, confirmer
+  l’absence d’écoute et le vrai sudo via SSH. Ancien système avec scripts
+  injectés uniquement. Pas de certification. Refonte des langages après V1.
+
+### Réseau — développement hors ligne
+
+- L’ancien wpa_supplicant n’avait ni SAE ni EAP. Activation WPA3 et EAP dans
+  les deux defconfig. Archive 2.12 vérifiée dans `dl/`. Compilation isolée
+  sur copie des sources préparées, configuration Buildroot Full, toolchain
+  cible existante. `logs/wpa-build.log` : configuration seulement malgré le
+  code 0 de make. `logs/wpa-compile.log` : compilation et édition de liens,
+  code 0, SHA256 du binaire de test
+  `32d1eb97e161d5dd81476610761b82a5f3e2ea8c4d4bc2a9d57a61c5c5d5352c`.
+- Premier essai Ethernet : `eth0` n’existe pas. Le menu liste maintenant les
+  interfaces physiques et leur adresse MAC. `QA_WPA=work/wpa-test.1gRpfF/src/wpa_supplicant/wpa_supplicant
+  python3 tests/memory-qemu.py --network`, code 0, deux boots directs TCG,
+  `logs/network-qemu.log` SHA256 `ddbdeeeebce21ba5ff7405a6a67680a43c9e2c8c0120f9166dfda8384d8fdc5e`.
+  SSH, nom d’hôte, réseau fixe (route et DNS) persistant, retour au DHCP
+  et reconnexion SSH. Le réseau QEMU isolé n’a fourni ni DNS ni route par
+  DHCP. Validation du parseur WPA sur 5 profils, erreur témoin rejetée.
+  Aucun test radio, portail, Internet, branchement USB ou câble tardif.
+
+### Moteur CPU — T24 et T40
+
+- Séparation des ports QEMU après un échec de redirection (2287 occupé).
+  `--profiles` code 0, journal remplacé, SHA256 `logs/profiles-qemu.log`
+  `3f06f6d20bf84b284bca7810a5a0b1801395858748dea36375e90838fe18ef27`.
+  Débit moyen positif sur 384 tokens synthétiques, retrait du mapping du
+  GGUF en veille puis retour après génération. Menu Optimiser : six mesures,
+  sélection 2 threads, 256/128 et f16 sur ce seul essai ; réutilisation
+  du résultat CPU. Deux relances après kill, arrêt au troisième échec,
+  annulation manuelle. Aucun benchmark Vulkan réel.
+- `tests/memory-qemu.py` code 0, quatre boots, SHA256 du nouveau
+  `logs/memory-qemu.log` : `bff3b1e5333b53f55cbdea6b9186059bd70c6f4fedc4cdc44b45ba35f6de905f`.
+  OOM moteur sans boucle, même shell SSH admin PID 302, code 0.
+  Ces deux campagnes précèdent les changements HTTPS.
+
+### Contre-essais supervision, HTTPS et réseau
+
+- `--api` et `--profiles` ont échoué (1) : `status` remplaçait les arguments
+  par la ligne de commande binaire du superviseur. Variable corrigée, puis
+  codes 0 sur l’ancien SquashFS avec scripts injectés, QEMU TCG direct.
+  SHA256 `logs/profiles-qemu.log`
+  `404cdbedea57299108474c6aec0d602f58bab18a3b3d358ef9da6dc8db67b083` :
+  T24 y compris diagnostic et premier essai raté, T37, T40 CPU.
+- OpenSSL cible isolé `work/openssl-test.EbZFB9/src/apps/openssl`, SHA256
+  `cd2bfc7a2b55eb1360c311faad78405baba950f6d9a2bf8bb632ec3eccd975a5`.
+  `logs/api-qemu.log` `a399792031543e76f51933cef53246686449a516fe62e81a8fd4c706b39beed6` :
+  trois boots, confiance TLS, réponses 401/200, suppression d’une clé sans
+  invalider l’autre, rotation et 401 pour les deux anciennes après reboot.
+- `--network` code 0, journal avant ajout du fuseau
+  `ccdfd87efd16e4c98c7270b1f437a3879f5c44a70afc2d14489a2129fb78c929` :
+  restauration avec et sans JSON, secours filaire sur JSON corrompu et SSH.
+- CPU et Full : defconfig résolues avec nftables et tzdata. Linux 6.18.66
+  olddefconfig isolé `work/kconfig.LopZgR/.config` : NF_TABLES_INET et
+  NFT_CT intégrés. `python3 tests/firewall.py` code 0 sur l’hôte dans deux
+  espaces réseau jetables : accès TCP, changement et fermeture du port API.
+  Compilation cible et validation du démarrage avec filtrage à faire.
+- Revue GPT-6.1 : démarrage sans règles et migration Wi-Fi historique
+  à corriger. Contrôle obligatoire avant mise en réseau et ouverture LAN ;
+  refus avant mutation d’un ancien profil Wi-Fi sans JSON (migration à faire).
+  `logs/firewall-result.log` code 0, SHA256
+  `54b13dfb87510b8c14530839dc33f2820c98c1722dd4fa82b26a89bd1ab6ba6e`,
+  règles absentes refusées et menu FR sur hôte, après correction du lanceur
+  de test qui tentait de créer /run/nodia hors de son espace accessible.
+- Nouvelle fixture : contrôle nft explicitement neutralisé **dans l’initramfs
+  de test uniquement**. `--api` 0, SHA256 `logs/api-qemu.log`
+  `871882b30b5bd5f6827b3a7e45009a5705f5924a2980d80118f1c924bebcd479`,
+  200 pour la nouvelle clé et 401 pour les deux précédentes au troisième boot.
+  `--network` : `timeout` absent (127), remplacé par attente bornée en sh ;
+  code final 0, SHA256 `logs/network-qemu.log`
+  `43e58b13850d50974e9c12df6e91ec688a7b4ea253030dab74fe58bb5c47578f`.
+  Deux TZif hôte injectés, Paris choisi par menu et relu, IP absente câble
+  débranché puis 10.0.2.15 et SSH après branchement QMP. Pas de preuve
+  DNS/route DHCP ni du lien /etc/localtime définitif.

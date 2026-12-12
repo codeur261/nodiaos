@@ -40,6 +40,13 @@ Ce fichier est la consigne de travail pour les agents qui interviennent dans ce 
 Ne pas présenter AIOS comme fonctionnel tant que les artefacts ne sont pas compilés et testés.
 
 ## Règles de travail (obligatoires)
+
+- Pour chaque nouvelle fonction destinée à l’utilisateur, intégrer le parcours
+  dans `os` (menu de configuration) sans saisie de commande, l’aide FR/EN
+  et un test du parcours. Une commande seule ne clôt pas la tâche.
+- Accès : console physique root, mot de passe root verrouillé. SSH réservé
+  à `admin` par clé publique. `sudo` demande le mot de passe personnel de
+  `admin`. Le compte moteur `aios` reste sans shell interactif ni privilèges.
 - **Implémenter, compiler, tester, puis rapporter.** Ne pas livrer uniquement de la doc/config présentée comme fonctionnelle sans compilation.
 - Ne pas inventer de résultats, de versions, d’URLs, de hash, ni de tests.
 - Pour chaque exigence importante, indiquer : `implémenté / compilé / testé sous QEMU / testé sur matériel physique / restant à vérifier`.

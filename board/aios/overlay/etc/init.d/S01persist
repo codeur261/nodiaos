@@ -55,5 +55,16 @@ fi
 if mountpoint -q /cfg; then
 	mkdir -p /cfg/aios /cfg/ssh
 	chmod 700 /cfg/ssh
+	if [ -r /cfg/aios/hostname ]; then
+		read -r name < /cfg/aios/hostname
+		if printf '%s' "$name" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; then
+			hostname "$name"
+		else
+			echo "aios: invalid hostname ignored"
+		fi
+	fi
+fi
+if [ -f /usr/share/zoneinfo/Etc/UTC ]; then
+	/usr/bin/net boot-zone || echo 'IAOs: timezone unavailable'
 fi
 /usr/bin/python3 -I /usr/lib/nodia/disk_swap.py || exit 1

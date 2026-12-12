@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory(dir="work") as folder:
         cmd("pkg installed")
         cmd("os cpu", "sse2")
         cmd("os net", "127.0.0.1")
-        cmd("wifi status", "Aucune carte", ok=False)
+        cmd("wifi status", "Aucune carte")
         cmd("os monitor once", "MiB")
         cmd("ai set threads 1")
         cmd("model pull tiny", "SHA256 OK", [("[oui/non]", "oui")])
@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(dir="work") as folder:
         cmd("ai ask Once", "upon a time")
         cmd("ai bench", "llama")
         cmd("api lan", "HTTP OK", [("[oui/non]", "oui")])
-        cmd("api ask Once", "tokens: 8")
+        cmd("api test Once", "tokens: 8")
         # Verify external access without writing the temporary guest's key into logs.
         import http.client
         log = vm.logfile_read
@@ -58,5 +58,5 @@ with tempfile.TemporaryDirectory(dir="work") as folder:
         cmd("sshctl fingerprint", fingerprint)
         cmd("ai config", "threads      1")
         cmd("ai status", '"status":"ok"')
-        cmd("api ask Once", "tokens: 8")
+        cmd("api test Once", "tokens: 8")
         cmd("ai stop")

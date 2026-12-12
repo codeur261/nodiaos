@@ -31,6 +31,115 @@ network_report() {
 	ip -brief address
 	printf '\n'
 	ip route show
+	printf '\n'
+	cat /run/resolv.conf 2>/dev/null
+	if command -v wpa_cli >/dev/null; then
+		printf '\n'
+		wifi "--$lang" list 2>&1 || true
+	fi
+}
+
+wired_interface() {
+	set --
+	for device in /sys/class/net/*; do
+		[ -e "$device/device" ] && [ ! -d "$device/wireless" ] && [ ! -e "$device/phy80211" ] || continue
+		[ "$(cat "$device/type")" = 1 ] || continue
+		set -- "$@" "${device##*/}" "$(cat "$device/address")"
+	done
+	if [ "$#" = 0 ]; then
+		box Ethernet "$(text 'No wired adapter' 'Aucune carte filaire')"
+		return 1
+	fi
+	dialog --stdout --menu "$(text 'Wired interface' 'Interface filaire')" 14 70 6 "$@"
+}
+
+network_menu() {
+	while action=$(dialog --stdout --no-tags --title "$(text 'Network and Wi-Fi' 'Réseau et Wi-Fi')" \
+		--menu "$(text 'Ethernet, Wi-Fi profiles, hostname' 'Ethernet, profils Wi-Fi, nom d’hôte')" 21 76 12 \
+		status "$(text 'Status: addresses, route, DNS' 'État : adresses, route, DNS')" \
+		dhcp "$(text 'Ethernet DHCP' 'Ethernet DHCP')" \
+		static "$(text 'Ethernet fixed address' 'Ethernet adresse fixe')" \
+		wifi "$(text 'Saved Wi-Fi networks' 'Réseaux Wi-Fi enregistrés')" \
+		scan "$(text 'Scan Wi-Fi networks' 'Analyser les réseaux Wi-Fi')" \
+		personal "$(text 'Add personal Wi-Fi (WPA2/WPA3)' 'Ajouter un Wi-Fi personnel (WPA2/WPA3)')" \
+		enterprise "$(text 'Add enterprise Wi-Fi (EAP)' 'Ajouter un Wi-Fi entreprise (EAP)')" \
+		open "$(text 'Add open Wi-Fi' 'Ajouter un Wi-Fi ouvert')" \
+		priority "$(text 'Change network priority' 'Changer la priorité d’un réseau')" \
+		forget "$(text 'Forget a Wi-Fi network' 'Oublier un réseau Wi-Fi')" \
+		disconnect "$(text 'Disconnect Wi-Fi' 'Déconnecter le Wi-Fi')" \
+		country "$(text 'Wi-Fi country code' 'Code pays Wi-Fi')" \
+		hostname "$(text 'Machine hostname' 'Nom d’hôte de la machine')" \
+		portal "$(text 'Captive portal test' 'Test de portail captif')" \
+		test "$(text 'Internet connectivity test' 'Test de connexion Internet')" \
+		connect "$(text 'Connect to a saved network' 'Rejoindre un réseau enregistré')" \
+		adapter "$(text 'Select Wi-Fi adapter' 'Choisir la carte Wi-Fi')" \
+		link "$(text 'Wi-Fi connection status' 'État de la connexion Wi-Fi')" \
+		firewall "$(text 'Show firewall rules' 'Afficher le pare-feu')" \
+		timezone "$(text 'Time zone' 'Fuseau horaire')"); do
+		case "$action" in
+			firewall) report "IAOs" net "--$lang" firewall ;;
+			timezone)
+				zones=$(net "--$lang" zones) || continue
+				set --
+				while IFS= read -r name; do
+					[ -n "$name" ] && set -- "$@" "$name" "$name"
+				done <<EOF
+$zones
+EOF
+				[ "$#" -gt 0 ] || continue
+				zone=$(dialog --stdout --no-tags --menu "$(text 'Choose a time zone' 'Choisir le fuseau horaire')" 20 68 12 "$@") || continue
+				[ -n "$zone" ] && console_run net "--$lang" timezone "$zone" ;;
+			status) report "$(text 'Network' 'Réseau')" network_report ;;
+			dhcp)
+				iface=$(wired_interface) || continue
+				console_run net "--$lang" dhcp "$iface" ;;
+			static)
+				iface=$(wired_interface) || continue
+				address=$(dialog --stdout --inputbox 'IPv4/CIDR (192.168.1.25/24)' 9 68) || continue
+				gateway=$(dialog --stdout --inputbox "$(text 'Gateway' 'Passerelle')" 9 68) || continue
+				dns=$(dialog --stdout --inputbox 'DNS' 9 68) || continue
+				[ -n "$address" ] && [ -n "$gateway" ] && [ -n "$dns" ] &&
+					console_run net "--$lang" static "$iface" "$address" "$gateway" "$dns" ;;
+			wifi) report "$(text 'Saved Wi-Fi' 'Wi-Fi enregistré')" wifi "--$lang" list ;;
+			scan) report "$(text 'Wi-Fi scan' 'Analyse Wi-Fi')" wifi "--$lang" scan ;;
+			personal|enterprise|open)
+				ssid=$(dialog --stdout --inputbox 'SSID' 9 68) || continue
+				[ -n "$ssid" ] || continue
+				hidden=
+				dialog --yesno "$(text 'Hidden network?' 'Réseau caché ?')" 8 60
+				case $? in 0) hidden=hidden ;; 1) ;; *) continue ;; esac
+				if [ -n "$hidden" ]; then
+					console_run wifi "--$lang" "$action" "$ssid" hidden
+				else
+					console_run wifi "--$lang" "$action" "$ssid"
+				fi ;;
+			priority)
+				report "$(text 'Saved Wi-Fi' 'Wi-Fi enregistré')" wifi "--$lang" list
+				ssid=$(dialog --stdout --inputbox 'SSID' 9 68) || continue
+				value=$(dialog --stdout --inputbox "$(text 'Priority 0–100' 'Priorité 0–100')" 9 60 '10') || continue
+				[ -n "$ssid" ] && [ -n "$value" ] && console_run wifi "--$lang" priority "$ssid" "$value" ;;
+			adapter)
+				report Wi-Fi wifi "--$lang" adapters
+				iface=$(dialog --stdout --inputbox "Interface Wi-Fi" 9 68) || continue
+				[ -n "$iface" ] && console_run wifi "--$lang" adapter "$iface" ;;
+			link) console_run wifi "--$lang" status ;;
+			forget|connect)
+				report "$(text 'Saved Wi-Fi' 'Wi-Fi enregistré')" wifi "--$lang" list
+				ssid=$(dialog --stdout --inputbox 'SSID' 9 68) || continue
+				[ -n "$ssid" ] && console_run wifi "--$lang" "$action" "$ssid" ;;
+			disconnect) console_run wifi "--$lang" disconnect ;;
+			country)
+				code=$(dialog --stdout --inputbox "$(text 'Two-letter country code' \
+					'Code pays à deux lettres')" 9 60 'FR') || continue
+				[ -n "$code" ] && console_run wifi "--$lang" country "$code" ;;
+			hostname)
+				name=$(dialog --stdout --inputbox "$(text 'Hostname (lowercase)' \
+					'Nom d’hôte (minuscules)')" 10 68) || continue
+				[ -n "$name" ] && console_run net "--$lang" hostname "$name" ;;
+			portal) console_run net "--$lang" portal ;;
+			test) console_run net "--$lang" test ;;
+		esac
+	done
 }
 
 disk_report() {
@@ -48,13 +157,34 @@ model_report() {
 	fi
 }
 
-ssh_report() {
-	printf '%s\n' "$(text 'SSH host fingerprint:' 'Empreinte de la clé hôte SSH :')"
-	if [ -r /cfg/ssh/ssh_host_ed25519_key.pub ]; then
-		ssh-keygen -lf /cfg/ssh/ssh_host_ed25519_key.pub
-	else
-		printf '%s\n' "$(text 'No persistent host key.' 'Aucune clé hôte persistante.')"
-	fi
+ssh_menu() {
+	while action=$(dialog --stdout --no-tags --title "$(text 'Administration and SSH' 'Administration et SSH')" \
+		--menu "$(text 'SSH: admin with a public key. Password for sudo only.' \
+		'Connexion SSH : admin avec clé. Mot de passe réservé à sudo.')" 21 74 11 \
+		status "$(text 'Status and host fingerprint' 'État et empreinte du serveur')" \
+		password "$(text 'Set or change sudo password' 'Définir ou modifier le mot de passe sudo')" \
+		import "$(text 'Import an admin public key' 'Importer une clé publique admin')" \
+		paste "$(text 'Paste an admin public key' 'Coller une clé publique admin')" \
+		keys "$(text 'Authorized keys' 'Clés autorisées')" \
+		start "$(text 'Enable SSH' 'Activer SSH')" \
+		stop "$(text 'Disable new SSH connections' 'Désactiver les nouvelles connexions SSH')" \
+		restart "$(text 'Restart SSH' 'Redémarrer SSH')" \
+		sudo "$(text 'Open the administrator menu with sudo' 'Ouvrir le menu administrateur avec sudo')"); do
+		case "$action" in
+			import)
+				path=$(dialog --stdout --inputbox "$(text 'Public key file (.pub)' 'Chemin de la clé publique (.pub)')" 9 68) || continue
+				[ -n "$path" ] && console_run sshctl "--$lang" import "$path" ;;
+			sudo)
+				if [ "$(id -u)" = 0 ]; then
+					box sudo "$(text 'Already administrator' 'Déjà administrateur')"
+				elif [ -x /usr/bin/sudo ]; then
+					console_run /usr/bin/sudo /usr/sbin/aios-setup "--$lang"
+				else
+					box sudo "$(text 'sudo not installed' 'sudo non installé')"
+				fi ;;
+			*) console_run sshctl "--$lang" "$action" ;;
+		esac
+	done
 }
 
 guided_installation() {
@@ -69,6 +199,39 @@ console_run() {
 	"$@"
 	printf '\n%s' "$(text 'Press Enter to return.' 'Entrée pour revenir au menu.')"
 	read -r ignored
+}
+
+api_menu() {
+	while op=$(dialog --stdout --no-tags --title "$(text 'API sharing' 'Partage API')" \
+		--menu "$(text 'Local by default. HTTP only on trusted networks.' 'Local par défaut. HTTP uniquement en réseau de confiance.')" 21 75 11 \
+		status "$(text 'Status and URL' 'État et URL')" \
+		https "$(text 'Enable HTTPS and generate a certificate' 'Activer HTTPS et générer un certificat')" \
+		certificate "$(text 'Certificate fingerprint and dates' 'Empreinte et dates du certificat')" \
+		lan "$(text 'Share via unencrypted HTTP' 'Partager en HTTP non chiffré')" \
+		local "$(text 'Return to local access' 'Revenir à un accès local')" \
+		keys "$(text 'List key IDs' 'Lister les identifiants des clés')" \
+		add "$(text 'Create an additional key' 'Créer une clé supplémentaire')" \
+		key "$(text 'Display a secret key' 'Afficher une clé secrète')" \
+		remove "$(text 'Revoke one key' 'Révoquer une clé')" \
+		new "$(text 'Replace all keys' 'Remplacer toutes les clés')"); do
+		case "$op" in
+			https)
+				report IPv4 ip -br -4 addr
+				address=$(dialog --stdout --inputbox "$(text 'Server LAN IPv4' 'IPv4 du serveur sur le réseau local')" 9 68) || continue
+				[ -n "$address" ] && console_run api "--$lang" https "$address" ;;
+			key|remove)
+				report API api "--$lang" keys
+				keyid=$(dialog --stdout --inputbox "$(text 'Key ID' 'Identifiant de clé')" 9 68) || continue
+				[ -n "$keyid" ] || continue
+				if [ "$op" = key ]; then
+					report API api "--$lang" key "$keyid"
+				else
+					console_run api "--$lang" key remove "$keyid"
+				fi ;;
+			add|new) console_run api "--$lang" key "$op" ;;
+			*) console_run api "--$lang" "$op" ;;
+		esac
+	done
 }
 
 ai_menu() {
@@ -86,11 +249,20 @@ ai_menu() {
 		profile "$(text 'Show profiles' 'Voir les profils')" \
 		reset "$(text 'Reset profile' 'Réinitialiser le profil')" \
 		start "$(text 'Start server' 'Démarrer le serveur')" \
-		status "$(text 'Server status' 'État du serveur')" \
+		status "$(text 'Server status and last incident' 'État du serveur et dernier incident')" \
+		stats "$(text 'Throughput, queue and memory' 'Débit, file d’attente et mémoire')" \
 		stop "$(text 'Stop server' 'Arrêter le serveur')" \
 		chat "$(text 'Direct chat' 'Discussion directe')" \
-		logs "$(text 'Logs' 'Journal')"); do
+		logs "$(text 'Logs' 'Journal')" \
+		retest "$(text 'Compare CPU and Vulkan again' 'Comparer à nouveau CPU et Vulkan')" \
+		tune "$(text 'Optimize threads, batch and KV' 'Optimiser threads, batch et KV')" \
+		sharing "$(text 'API sharing and keys' 'Partage API et clés')"); do
 		case "$action" in
+			sharing) api_menu ;;
+			tune|retest)
+				dialog --yesno "$(text 'Pause the server for tests? Optimize also saves the fastest profile.' \
+					'Interrompre le serveur pour les essais ? Optimiser enregistre aussi le profil le plus rapide.')" 10 68 || continue
+				console_run ai "--$lang" "$action" ;;
 			disk)
 				report "$(text 'Disks' 'Disques')" disk_report
 				arg=$(dialog --stdout --inputbox "$(text 'ext4 partition with GGUF files at its root, or off' \
@@ -118,7 +290,9 @@ ai_menu() {
 						flash 'Flash Attention : auto/on/off' kv-device 'auto/cpu' parallel '1–16' \
 						max-tokens 'tokens' batch '1–8192' ubatch '≤ batch' threads-batch CPU \
 						gpu-layers 'Vulkan' shift 'on/off' temp '0–5' top-k '0–10000' top-p '0–1' \
-						min-p '0–1' repeat-penalty '0–5' seed '-1 = auto') || continue
+						min-p '0–1' repeat-penalty '0–5' seed '-1 = auto' \
+						cache-prompt "$(text 'Reuse prompt: on/off' 'Réutiliser le prompt : on/off')" \
+						idle "$(text 'Unload after 1–86400 s, 0 = never' 'Décharger après 1–86400 s, 0 = jamais')") || continue
 				fi
 				value=$(dialog --stdout --inputbox "$key" 9 60) || continue
 				console_run ai "--$lang" set "$key" "$value" ;;
@@ -157,8 +331,8 @@ while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 	install "$(text 'Install to disk' 'Installer sur disque')" \
 	hardware "$(text 'Hardware and requirements' 'Matériel et prérequis')" \
 	disks "$(text 'Disks and partitions' 'Disques et partitions')" \
-	network "$(text 'Network status' 'État du réseau')" \
-	ssh "$(text 'SSH host fingerprint' 'Empreinte SSH de la machine')" \
+	network "$(text 'Network and Wi-Fi' 'Réseau et Wi-Fi')" \
+	ssh "$(text 'Administration and SSH' 'Administration et SSH')" \
 	models "$(text 'Local models and free space' 'Modèles locaux et espace libre')" \
 	packages "$(text 'Installed applications' 'Applications installées')" \
 	language "$(text 'Switch to French' 'Passer en anglais')"); do
@@ -168,8 +342,8 @@ while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 		install) guided_installation ;;
 		hardware) report "$(text 'Hardware' 'Matériel')" aios-hwdetect "--$lang" ;;
 		disks) report "$(text 'Disks' 'Disques')" disk_report ;;
-		network) report "$(text 'Network' 'Réseau')" network_report ;;
-		ssh) report SSH ssh_report ;;
+		network) network_menu ;;
+		ssh) ssh_menu ;;
 		models) report "$(text 'Models' 'Modèles')" model_report ;;
 		packages) report "$(text 'Applications' 'Applications')" aios-pkg list-installed ;;
 		language)

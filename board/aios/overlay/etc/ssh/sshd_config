@@ -1,8 +1,17 @@
 Port 22
 HostKey /cfg/ssh/ssh_host_ed25519_key
-AuthorizedKeysFile /cfg/ssh/authorized_keys
+AuthorizedKeysFile /cfg/ssh/admin_authorized_keys
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PermitEmptyPasswords no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
-AllowUsers aios
+AllowUsers admin
+MaxAuthTries 3
+LoginGraceTime 30
+AllowAgentForwarding no
+AllowTcpForwarding local
+GatewayPorts no
+X11Forwarding no
 Subsystem sftp internal-sftp

@@ -85,6 +85,7 @@ La validation matérielle finale vient ensuite de ton test réel.
 | D20 | Répartir un modèle sur plusieurs PC (RPC llama.cpp) | V1.1 |
 | D21 | Test mémoire memtest86+ au démarrage | V1 si disponible dans Buildroot |
 | D22 | Wi-Fi | **Décidé : complet**, personnel, entreprise, portail captif |
+| D23 | Administration | Console locale root ; SSH uniquement par clé pour `admin`, mot de passe personnel pour `sudo`. Aucune connexion distante de `root` ou du moteur `aios`. |
 
 ## 3. Tâches par domaine
 
@@ -204,10 +205,16 @@ Modèles et API :
 - [ ] N4 Menu réseau complet.
 - [ ] N5 Nom d’hôte unique choisi à l’installation.
 - [ ] N6 SSH : import depuis USB, collage ou compte GitHub ; empreinte.
+- [ ] N6a Compte admin séparé, mot de passe sudo persistant, clés SSH
+  et activation/désactivation du service depuis le menu. Tester après reboot.
 - [ ] N7 Pare-feu : SSH, API seulement après `api lan`.
 - [ ] N8 `iaos.local` selon D13.
 - [ ] N9 Fuseau horaire.
 - [ ] N10 Menu utilisable par SSH.
+
+Essais intermédiaires, voir [TODO](TODO.md) : câble tardif et fuseau en
+VM de développement, filtrage TCP sur hôte isolé. Les cases de validation
+de l’image restent ouvertes.
 
 ### 3.6 Installation et déploiement
 
@@ -363,6 +370,8 @@ disques 4Kn, RPC multi-PC. Abandonnés : Secure Boot, double démarrage.
 ## Règles
 
 - Une phase à la fois, critère de sortie et preuve.
+- Chaque ajout utilisateur inclut son parcours dans le menu `os`, l’aide
+  locale FR/EN et le contrôle du parcours interactif.
 - Aucune modification pendant une compilation.
 - Aucun ancien résultat attribué à une nouvelle image.
 - Taille annoncée avant tout téléchargement sur la 4G.

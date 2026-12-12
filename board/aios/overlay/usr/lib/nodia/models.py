@@ -82,6 +82,16 @@ def pull(key):
     print("model use", key)
 
 
+def set_current(target):
+    if target is None:
+        CURRENT.unlink(missing_ok=True)
+    else:
+        with tempfile.TemporaryDirectory(dir=MODELS) as tmp:
+            link = Path(tmp) / "link"
+            link.symlink_to(target)
+            link.replace(CURRENT)
+
+
 def manage(action, args):
     if action == 'disk':
         return library.manage(args)
@@ -145,10 +155,7 @@ def manage(action, args):
         check(dest, CATALOG.get(name))
         require(not CURRENT.exists() or CURRENT.is_symlink(),
                 "Déplacez d'abord current.gguf.", "Move current.gguf first.")
-        with tempfile.TemporaryDirectory(dir=MODELS) as tmp:
-            link = Path(tmp) / "link"
-            link.symlink_to(dest if external else dest.name)
-            link.replace(CURRENT)
+        set_current(dest if external else dest.name)
         print("GGUF :", dest.name)
     else:
         raise ValueError(tr("Voir aide model", "See help model"))

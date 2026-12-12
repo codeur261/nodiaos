@@ -7,19 +7,20 @@ import select
 import signal
 import subprocess
 import time
-import secrets
+import sharing
+import supervisor
+import performance
 from disk_swap import NAME, active as swap_active
 from pathlib import Path
 from common import CFG, CURRENT, DATA, RUN, mounted, read_json, require, root, run, save, tr
-from models import check, manage
-from gguf import report
+from models import check, manage, set_current
+from gguf import estimate, report
 from profiles import GLOBAL, SETTINGS, check_settings, config, options as runtime_options, parse, profile_path
 
 CG = Path("/sys/fs/cgroup")
 GROUP = CG / "nodia"
 LOG = DATA / "logs/llama-server.log"
 SERVER = "/usr/bin/llama-server"
-LAN_KEY = CFG / "api.key"
 MIB = 1024**2
 
 
@@ -27,22 +28,26 @@ def vulkan_gpu():
     """Return the first hardware Vulkan GPU name, excluding software devices."""
     if not Path("/usr/bin/vulkaninfo").is_file():
         return None
-    res = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, text=True, timeout=10)
+    try:
+        res = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     if res.returncode != 0:
         return None
-    name, kind = None, None
+    devices = []
     for line in res.stdout.splitlines():
         s = line.strip()
-        if s.startswith("deviceType"):
-            kind = s.split("=", 1)[1].strip()
-        elif s.startswith("deviceName"):
-            name = s.split("=", 1)[1].strip()
-            low = name.lower()
-            if kind in ("PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU", "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU") and not any(
-                sw in low for sw in ("llvmpipe", "lavapipe", "swiftshader", "software")
-            ):
-                return name
-            name, kind = None, None
+        if s.startswith("GPU") and s.endswith(':') and s[3:-1].isdigit():
+            devices.append(dict(index=int(s[3:-1])))
+        elif devices and '=' in s:
+            key, value = s.split('=', 1)
+            devices[-1][key.strip()] = value.strip()
+    for device in devices:
+        kind = device.get('deviceType', '')
+        name = device.get('deviceName', '').lower()
+        if (kind in ("PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU", "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU")
+                and name and not any(sw in name for sw in ("llvmpipe", "lavapipe", "swiftshader", "software"))):
+            return device
     return None
 
 
@@ -99,7 +104,7 @@ def configure(action, args):
         print(f"{key:12} {value}")
     print(f"{'swap':12} {(DATA / NAME).stat().st_size // MIB if swap_active() else 0} MiB")
     gpu = vulkan_gpu()
-    print(f"{'vulkan_gpu':12} {gpu or '-'}")
+    print(f"{'vulkan_gpu':12} {gpu['deviceName'] if gpu else '-'}")
 
 
 def members():
@@ -122,6 +127,7 @@ def prepare(limit):
 
 
 def stop():
+    supervisor.cancel()
     for pid in members():
         try:
             with os.fdopen(os.pidfd_open(pid), "rb") as fd:
@@ -136,20 +142,62 @@ def stop():
         except ProcessLookupError:
             pass
     require(not members(), "Arrêt incomplet.", "Incomplete shutdown.")
+    sharing.firewall()
     (RUN / "port").unlink(missing_ok=True)
     (RUN / "backend").unlink(missing_ok=True)
     print(tr("Moteur arrêté.", "Engine stopped."))
 
 
-def launch(action, args, candidate=None):
+def select_model(args, *, serve=True):
     root()
+    previous = CURRENT.readlink() if CURRENT.is_symlink() else None
+    running = bool(members())
+    manage('use', args)
+    try:
+        values, _ = config()
+        check_settings(values)
+        if serve and (running or values['autostart'] == 'on'):
+            launch('restart', [], values)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt):
+        set_current(previous)
+        print(tr('Sélection précédente restaurée', 'Previous selection restored'), flush=True)
+        if running and not members():
+            launch('start', [])
+        raise
+
+
+def launch(action, args, candidate=None, *, attempt=0):
+    root()
+    if action in ('tune', 'retest'):
+        mounted(CFG.parent)
+        require(CURRENT.is_file(), 'Sélectionnez un modèle', 'Select a model')
+        values = config()[0]
+        running = bool(members())
+        path = profile_path()
+        before = read_json(path)
+        stop()
+        try:
+            if action == 'tune':
+                changes = launch('measure', [], values)
+                print(tr('Profil mesuré :', 'Measured profile:'), changes, flush=True)
+                save(path, json.dumps({**before, **changes}), 0o644)
+            launch('compare', [], config()[0])
+            if running:
+                launch('start', [])
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt):
+            if action == 'tune':
+                save(path, json.dumps(before), 0o644)
+            if running and not members():
+                launch('start', [], values)
+            raise
+        return
     if action == 'stop':
         stop()
-        (RUN / 'lan.key').unlink(missing_ok=True)
+        sharing.clear()
         return
     if action == 'run' and args:
         require(not members(), 'Moteur déjà actif : ai stop', 'Engine already active: ai stop')
-        manage('use', args)
+        select_model(args, serve=False)
     values = candidate or config()[0]
     if action == "boot" and (values["autostart"] == "off" or not CURRENT.is_file()):
         return
@@ -157,6 +205,7 @@ def launch(action, args, candidate=None):
     if action == "restart":
         stop()
     require(not members(), "Moteur déjà actif : ai stop", "Engine already active: ai stop")
+    supervisor.cancel()
     mounted(DATA)
     require(CURRENT.is_file(), "Aucun modèle actif. Tapez : aide model",
             "No active model. Type: help model")
@@ -173,7 +222,7 @@ def launch(action, args, candidate=None):
         resource.setrlimit(resource.RLIMIT_FSIZE, (8*1024**2, 8*1024**2))
 
     mode = values["backend"]
-    gpu = None if mode == 'cpu' else vulkan_gpu()
+    gpu = None if mode == 'cpu' and action != 'compare' else vulkan_gpu()
     if mode == "vulkan":
         require(gpu is not None, "Aucun GPU Vulkan matériel détecté.", "No hardware Vulkan GPU detected.")
         use_vk = True
@@ -182,13 +231,19 @@ def launch(action, args, candidate=None):
     else:
         use_vk = False
 
-    def build_opts(vk):
-        opts = ["-m", str(CURRENT.resolve()), "-ngl", str(values['gpu-layers']) if vk else "0", "-t", str(values["threads"])]
+    def build_opts(vk, settings=values):
+        opts = ["-m", str(CURRENT.resolve()), "-ngl", str(settings['gpu-layers']) if vk else "0", "-t", str(settings["threads"])]
         env = dict(PATH="/usr/bin:/bin", HOME="/home/aios", TERM=os.getenv("TERM", "vt100"))
-        if not vk:
-            env["GGML_VK_VISIBLE_DEVICES"] = ""
+        env["GGML_VK_VISIBLE_DEVICES"] = str(gpu['index']) if vk else ""
         return opts, env
 
+    if action == 'measure':
+        return performance.tune(values, build_opts, isolate)
+    if action == 'compare':
+        performance.select(values, gpu, build_opts, isolate, force=True)
+        return
+    if mode == 'auto' and (gpu or profile_path().with_suffix('.bench.json').exists()):
+        use_vk = performance.select(values, gpu, build_opts, isolate)
     options, env = build_opts(use_vk)
     if action == "bench":
         run("llama-bench", *options, "-p", "8", "-n", "4", "-r", "1", preexec_fn=isolate, env=env)
@@ -207,18 +262,7 @@ def launch(action, args, candidate=None):
         run(tool, *options, preexec_fn=isolate, env=env)
         return
     port = str(values["port"])
-    bind = "127.0.0.1"
-    extra = []
-    if (CFG / "api.lan").is_file():
-        require(LAN_KEY.is_file() and len(LAN_KEY.read_text().strip()) == 64,
-                "Clé API absente : api local", "Missing API key: api local")
-        bind = "0.0.0.0"
-        key = RUN / "lan.key"
-        save(key, LAN_KEY.read_text())
-        os.chown(key, account.pw_uid, account.pw_gid)
-        extra += ["--api-key-file", str(key)]
-    else:
-        (RUN / "lan.key").unlink(missing_ok=True)
+    bind, extra = sharing.options(account)
     if LOG.exists() and LOG.stat().st_size > 1024**2:
         LOG.replace(LOG.with_suffix(".log.1"))
 
@@ -236,17 +280,22 @@ def launch(action, args, candidate=None):
         save(RUN / "backend", "vulkan" if vk else "cpu", 0o644)
         return p
 
-    proc = start_server(use_vk)
-    if action != "boot":
-        try:
-            return wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra)
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt):
-            stop()
-            raise
-    print(tr("Lancement", "Starting"), f"PID {proc.pid} | {bind}:{port} | ai test")
+    baseline = supervisor.oom_count()
+    try:
+        sharing.firewall(port if extra else None)
+        proc = start_server(use_vk)
+        if action != "boot":
+            proc = wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra)
+        else:
+            print(tr("Lancement", "Starting"), f"PID {proc.pid} | {bind}:{port} | ai test")
+        supervisor.watch(proc, attempt, baseline, action == 'boot')
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt):
+        stop()
+        raise
 
 
 def wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra):
+    base, tls = sharing.endpoint(port)
     if proc is not None:
         for _ in range(60):
             if proc.poll() is not None:
@@ -258,54 +307,47 @@ def wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra):
                     continue
                 require(False, "Échec : ai logs", "Failed: ai logs")
             probe = subprocess.run(["curl", "--noproxy", "*", "-fs", "--max-time", "1",
-                                    f"http://127.0.0.1:{port}/health"], capture_output=True)
+                                    *tls, base + '/health'], capture_output=True)
             if probe.returncode == 0 and b'"ok"' in probe.stdout and proc.poll() is None:
                 request = ['curl', '--noproxy', '*', '-fsS', '--max-time', '5']
                 header = None
                 if extra:
                     request += ['-H', '@-']
-                    header = ('Authorization: Bearer ' + LAN_KEY.read_text().strip() + '\n').encode()
+                    header = sharing.header()
                 props = json.loads(subprocess.check_output(
-                    [*request, f'http://127.0.0.1:{port}/props'], input=header))
+                    [*request, *tls, base + '/props'], input=header))
                 loaded = props['default_generation_settings']['n_ctx']
                 require(loaded == values['context'] and props['total_slots'] == values['parallel'],
                         'Contexte ou parallélisme non appliqué', 'Requested context or slots not applied')
                 tag = "vulkan" if use_vk else "cpu"
                 print(f"HTTP OK | {tag} | PID {proc.pid} | {bind}:{port} | context={loaded} x {props['total_slots']}")
-                return
+                return proc
             time.sleep(.5)
         raise ValueError(tr('Délai HTTP dépassé : ai logs', 'HTTP timeout: ai logs'))
 
 
 def api(action, args):
-    if action in ("lan", "local", "key"):
-        root()
-        mounted(CFG.parent)
-        if action == "key":
-            require(LAN_KEY.exists(), "Activez api lan", "Enable api lan")
-            print(LAN_KEY.read_text().strip())
-            return
-        if action == "lan":
-            from common import confirm
-            confirm(tr("Activer HTTP sur toutes les interfaces IPv4 (réseau de confiance uniquement) ?",
-                       "Enable HTTP on all IPv4 interfaces (trusted network only)?"))
-            if not LAN_KEY.exists():
-                save(LAN_KEY, secrets.token_hex(32) + "\n")
-            save(CFG / "api.lan", "1\n")
-            print(tr("Accès LAN activé. Voir : api key", "LAN enabled. See: api key"))
-        else:
-            (CFG / "api.lan").unlink(missing_ok=True)
-            print("localhost")
-        if CURRENT.exists() or members():
-            launch("restart", [])
-        return
+    if action in ("lan", "local", "key", "keys", "https", "certificate"):
+        return sharing.configure(action, args)
     if action in ("start", "stop", "restart"):
         return launch(action, [])
     port = (RUN / "port").read_text() if (RUN / "port").exists() else str(config()[0]["port"])
-    base = f"http://127.0.0.1:{port}"
+    base, tls = sharing.endpoint(port)
     if action in ("info", "status"):
         active_backend = (RUN / "backend").read_text().strip() if (RUN / "backend").exists() else "-"
         print(base, f"backend={active_backend}", "PID:", members() or "-", flush=True)
+        if supervisor.REASON.is_file():
+            print(supervisor.REASON.read_text().strip(), flush=True)
+        if members():
+            pidfile = RUN / 'watch.pid'
+            watched = False
+            if pidfile.exists():
+                try:
+                    cmdline = (Path('/proc') / pidfile.read_text().strip() / 'cmdline').read_bytes().split(b'\0')
+                    watched = os.fsencode(supervisor.__file__) in cmdline
+                except OSError:
+                    pass
+            print(tr('Supervision :', 'Supervision:'), 'ON' if watched else 'OFF', flush=True)
         if (CFG / "api.lan").exists():
             print(f"LAN IPv4 :{port}/v1 | net ip | api key", flush=True)
         if not members():
@@ -313,19 +355,44 @@ def api(action, args):
             return
         action = "test"
     require(members(), "Serveur arrêté : ai start", "Server stopped: ai start")
-    opts = ["curl", "--noproxy", "*", "--fail-with-body", "-sS", "--max-time", "120"]
+    opts = ["curl", "--noproxy", "*", "--fail-with-body", "-sS", "--max-time", "120", *tls]
     auth = None
     if (RUN / "lan.key").is_file():
         opts.extend(["-H", "@-"])
-        auth = ("Authorization: Bearer " + (RUN / "lan.key").read_text().strip() + "\n").encode()
-    if action == "models":
+        auth = sharing.header()
+    if action == 'stats':
+        props = json.loads(subprocess.check_output([*opts, base + '/props'], input=auth))
+        loaded = props['default_generation_settings']['n_ctx']
+        print(f"context={loaded} x {props['total_slots']}")
+        if props.get('is_sleeping'):
+            print(tr('Modèle déchargé pour inactivité', 'Model unloaded after idle timeout'))
+            return
+        data = subprocess.check_output([*opts, base + '/metrics'], input=auth).decode()
+        metrics = {key: float(val) for key, val in
+                   (line.split() for line in data.splitlines() if line.startswith('llamacpp:'))}
+        elapsed = metrics['llamacpp:tokens_predicted_seconds_total']
+        total = int(metrics['llamacpp:tokens_predicted_total'])
+        print(tr('Débit moyen :', 'Average throughput:'), round(total / elapsed, 2) if elapsed > 0 else '-',
+              'tokens/s |', total, 'tokens')
+        print(tr('En cours :', 'Processing:'), int(metrics['llamacpp:requests_processing']),
+              '|', tr('En attente :', 'Queued:'), int(metrics['llamacpp:requests_deferred']))
+        print(tr('Tokens réutilisés :', 'Reused tokens:'), int(metrics['llamacpp:prompt_tokens_cached_total']))
+        values, _ = config()
+        info = check_settings(values)
+        plan = estimate(info, values) if info else None
+        if plan:
+            print(tr('KV estimé :', 'KV estimate:'), f"{plan['kv']/MIB:.2f} MiB")
+        print('cgroup:', int((GROUP / 'memory.current').read_text()) // MIB, 'MiB')
+    elif action == "models":
         run(*opts, base + "/v1/models", input=auth)
     elif action == "test" and not args:
         run(*opts, base + "/health", input=auth)
     else:
         require(action in ("ask", "test") and args, "Voir aide api", "See help api")
-        result = run(*opts, "--json", json.dumps({"prompt": " ".join(args), "n_predict": 8,
-                                                  "temperature": 0}), base + "/completion",
+        body = {"prompt": " ".join(args)}
+        if action == "test":
+            body.update(n_predict=8, temperature=0)
+        result = run(*opts, "--json", json.dumps(body), base + "/completion",
                      stdout=subprocess.PIPE, input=auth)
         reply = json.loads(result.stdout)
         print(reply["content"])

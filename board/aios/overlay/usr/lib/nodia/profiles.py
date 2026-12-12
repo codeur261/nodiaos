@@ -9,7 +9,7 @@ GLOBAL = ('autostart', 'port', 'memory')
 TYPES = ('f16', 'q8_0', 'q4_0')
 OPTIONS = {'kv-k': TYPES, 'kv-v': TYPES, 'flash': ('auto', 'on', 'off'),
            'backend': ('auto', 'cpu', 'vulkan'), 'autostart': ('on', 'off'),
-           'kv-device': ('auto', 'cpu'), 'shift': ('on', 'off')}
+           'kv-device': ('auto', 'cpu'), 'shift': ('on', 'off'), 'cache-prompt': ('on', 'off')}
 
 
 def profile_path():
@@ -28,13 +28,13 @@ def defaults():
     cores = os.cpu_count() or 1
     values = dict(context=512, threads=min(cores, 4), port=8080, memory=maximum,
                   backend='auto', autostart='on', batch=256, ubatch=128, parallel=1,
-                  flash='auto', shift='off', temp=0.8, seed=-1)
+                  flash='auto', shift='off', temp=0.8, seed=-1, idle=0)
     values.update({'kv-k': 'f16', 'kv-v': 'f16', 'kv-device': 'auto', 'gpu-layers': 99,
                    'threads-batch': min(cores, 4), 'top-k': 40, 'top-p': .95,
-                   'min-p': .05, 'repeat-penalty': 1.0, 'max-tokens': 128})
+                   'min-p': .05, 'repeat-penalty': 1.0, 'max-tokens': 128, 'cache-prompt': 'on'})
     bounds = dict(context=(128, 1048576), threads=(1, cores), port=(1024, 65535),
                   memory=(128, maximum), batch=(1, 8192), ubatch=(1, 8192), parallel=(1, 16),
-                  temp=(0., 5.), seed=(-1, 4294967295))
+                   temp=(0., 5.), seed=(-1, 4294967295), idle=(0, 86400))
     bounds.update({'threads-batch': (1, cores), 'gpu-layers': (1, 2048), 'top-k': (0, 10000),
                    'top-p': (0., 1.), 'min-p': (0., 1.), 'repeat-penalty': (0., 5.),
                    'max-tokens': (1, 1048576)})
@@ -91,6 +91,9 @@ def options(values, *, server):
     args = ['-c', str(((slot + 255) // 256) * 256 * count if server else slot), '--no-warmup']
     if server:
         args += ['--parallel', str(count), '--no-kv-unified', '--kv-unified-per-slot', str(slot)]
+        args += ['--metrics', '--cache-prompt' if values['cache-prompt'] == 'on' else '--no-cache-prompt']
+        if values['idle']:
+            args += ['--sleep-idle-seconds', str(values['idle'])]
     for key, flag in [('kv-k', 'cache-type-k'), ('kv-v', 'cache-type-v'), ('flash', 'flash-attn'),
                       ('batch', 'batch-size'), ('ubatch', 'ubatch-size'), ('threads-batch', 'threads-batch'),
                       ('temp', 'temp'), ('top-p', 'top-p'), ('top-k', 'top-k'), ('min-p', 'min-p'),

@@ -6,7 +6,13 @@ Only generated regular files are attached to QEMU. No loop devices or sudo.
 """
 import gzip
 import hashlib
+import http.client
 import json
+import os
+import secrets
+import socket
+import ssl
+import time
 from pathlib import Path
 import shutil
 import subprocess
@@ -20,6 +26,17 @@ OVERLAY = Path('board/aios/overlay')
 MIB = 1024**2
 PORT = 2287
 PROFILES = sys.argv[1:] == ['--profiles']
+ACCESS = sys.argv[1:] == ['--access']
+NETWORK = sys.argv[1:] == ['--network']
+API = sys.argv[1:] == ['--api']
+if NETWORK:
+    PORT = 2288
+elif PROFILES:
+    PORT = 2289
+elif API:
+    PORT = 2290
+if sys.argv[1:] and not (ACCESS or PROFILES or NETWORK or API):
+    sys.exit('usage: memory-qemu.py [--access|--network|--profiles|--api]')
 
 
 def run(*args, **kwargs):
@@ -57,17 +74,60 @@ def fixture(root):
     shutil.copytree('output-cpu/target/etc/init.d', qa / 'etc/init.d', symlinks=True)
     shutil.copytree(OVERLAY / 'etc/init.d', qa / 'etc/init.d', dirs_exist_ok=True)
     shutil.copytree(OVERLAY / 'usr/lib/nodia', qa / 'usr/lib/nodia', ignore=shutil.ignore_patterns('__pycache__'))
+    # This old kernel lacks NF_TABLES. Never treat this as a firewall test.
+    with (qa / 'usr/lib/nodia/sharing.py').open('a') as f:
+        f.write('\ndef check_firewall(): pass\ndef firewall(port=None): pass\n')
     if PROFILES:
+        shutil.copyfile('tests/parallel_requests.py', qa / 'usr/lib/nodia/parallel_requests.py')
         # llama.cpp maps allocator details to level 4 (trace). Keep that
         # verbosity confined to this synthetic guest, never user prompts.
         with (qa / 'usr/lib/nodia/profiles.py').open('a') as f:
             f.write('\n_base_options = options\ndef options(values, *, server):\n'
                     '    return _base_options(values, server=server) + ["--verbosity", "4"]\n')
     shutil.copyfile('tests/memory_faults.py', qa / 'usr/lib/nodia/memory_faults.py')
+    if ACCESS:
+        shutil.copyfile('tests/access_faults.py', qa / 'usr/lib/nodia/access_faults.py')
     for name, src in zip(mounts[2:], [OVERLAY / 'usr/bin/nodia', 'package/aios-installer/files/aios-setup']):
         dest = qa / name[1:]
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
+    # Recreate the accounts as Buildroot does at fakeroot time, independently
+    # of the old CPU filesystem. No host accounts or private keys involved.
+    for file in ('passwd', 'group', 'shadow'):
+        shutil.copyfile('output-cpu/target/etc/' + file, qa / 'etc' / file)
+    shadow = qa / 'etc/shadow'
+    shadow.write_text('\n'.join(('root:*:' + s.split(':', 2)[2]) if s.startswith('root:') else s
+                                for s in shadow.read_text().splitlines()) + '\n')
+    shadow.chmod(0o600)
+    table = root / 'users'
+    rows = Path('output-cpu/build/buildroot-fs/full_users_table.txt').read_text().split('# Utilisateur dédié')[0]
+    table.write_text(rows + '\n' + Path('board/aios/users.txt').read_text())
+    run('buildroot/support/scripts/mkusers', table, qa,
+        env=dict(os.environ, BR2_CONFIG='output-cpu/.config'), stdout=subprocess.DEVNULL)
+    shutil.copytree(OVERLAY / 'etc/ssh', qa / 'etc/ssh')
+    if API:
+        shutil.copyfile('tests/api_checks.py', qa / 'usr/lib/nodia/api_checks.py')
+    if API and 'QA_OPENSSL' in os.environ:
+        shutil.copy2(os.environ['QA_OPENSSL'], qa / 'openssl')
+        script_api = qa / 'usr/lib/nodia/sharing.py'
+        script_api.write_text(script_api.read_text().replace("'/usr/bin/openssl'", "'/run/qa/openssl'")
+                              .replace("run('openssl',", "run('/run/qa/openssl',"))
+    if NETWORK:
+        shutil.copyfile('tests/wifi_profiles.py', qa / 'usr/lib/nodia/wifi_profiles.py')
+        # Old SquashFS has no tzdata. Exercise two real TZif files with the
+        # same region symlinks as Buildroot, under the injected runtime tree.
+        for zone in ('Etc/UTC', 'Europe/Paris'):
+            region = zone.split('/')[0]
+            dest = qa / 'zones/posix' / zone
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path('/usr/share/zoneinfo') / zone, dest)
+            (qa / 'zones' / region).symlink_to('posix/' + region)
+        for script_zone in (qa / 'etc/init.d/S01persist', qa / 'usr/lib/nodia/network.py'):
+            script_zone.write_text(script_zone.read_text().replace('/usr/share/zoneinfo', '/run/qa/zones'))
+        if 'QA_WPA' in os.environ:
+            shutil.copy2(os.environ['QA_WPA'], qa / 'usr/sbin/wpa_supplicant')
+            mounts.append('/usr/sbin/wpa_supplicant')
+    mounts.extend(['/etc/passwd', '/etc/group', '/etc/shadow', '/etc/ssh/sshd_config', '/home'])
     inject = '/bin/busybox cp -a /qa /run/qa || rescue copy\n' + ''.join(
         f'mount -o bind /run/qa{p} /newroot{p} || rescue bind\n' for p in mounts)
     script.write_text(script.read_text().replace(marker, inject + marker))
@@ -80,20 +140,30 @@ def fixture(root):
 def ssh_args(root):
     return ['-oBatchMode=yes', '-oIdentitiesOnly=yes', '-oConnectTimeout=10',
                  '-oStrictHostKeyChecking=accept-new', '-oUserKnownHostsFile=' + str(root / 'hosts'),
-                 '-i', str(root / 'id'), '-p', str(PORT), 'aios@127.0.0.1']
+                 '-i', str(root / 'id'), '-p', str(PORT), 'admin@127.0.0.1']
 
 
 def ssh(root):
     result = run('ssh', *ssh_args(root), 'id -un', stdout=subprocess.PIPE)
-    assert result.stdout.strip() == b'aios'
-    print('SSH aios OK', flush=True)
+    assert result.stdout.strip() == b'admin'
+    print('SSH admin OK', flush=True)
 
 
-def boot(root, table, phase, log):
+def ssh_closed(root):
+    result = subprocess.run(['ssh', *ssh_args(root), 'id -un'], capture_output=True, timeout=20)
+    assert result.returncode == 255 and b'Permission denied' not in result.stderr, result.stderr
+    print('New SSH connection blocked:', result.stderr.decode().splitlines()[0], flush=True)
+
+
+def boot(root, table, phase, log, password):
     args = ['-accel', 'tcg', '-cpu', 'qemu64', '-m', '4096', '-smp', '2', '-machine', 'q35',
             '-display', 'none', '-serial', 'stdio', '-no-reboot', '-kernel', str(BASE / 'vmlinuz'),
             '-initrd', str(root / 'fixture.gz'), '-netdev', f'user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:{PORT}-:22',
             '-device', 'virtio-net-pci,netdev=n']
+    if phase == 'network-fallback':
+        args.extend(['-S', '-qmp', f'unix:{root}/qmp,server=on,wait=off'])
+    if API:
+        args[args.index('-netdev') + 1] += ',hostfwd=tcp:127.0.0.1:18092-:8080'
     line = 'console=ttyS0 quiet aios.slot=A'
     for key, label in [('root', 'SYS_A'), ('aios.data', 'DATA'), ('aios.cfg', 'CFG'), ('aios.esp', 'ESP')]:
         line += f" {key}=PARTUUID={table[label]['uuid'].lower()}"
@@ -117,13 +187,60 @@ def boot(root, table, phase, log):
         vm.expect_exact(b'# ')
         return output
 
+    def await_event(fragment):
+        # Match the event in the guest, not the echoed console command.
+        cmd('python3 -I -c \'import time,pathlib; p=pathlib.Path("/run/nodia/last-event"); '
+            f'assert any((p.is_file() and "{fragment}" in p.read_text()) or time.sleep(.25) '
+            'for _ in range(160));print(p.read_text())\'')
+
+    def check_closed():
+        cmd('python3 -I -c \'from pathlib import Path; '
+            'assert not any(r.split()[1].endswith(":0016") and r.split()[3]=="0A" '
+            'for f in Path("/proc/net").glob("tcp*") for r in f.read_text().splitlines()[1:])\'')
+        ssh_closed(root)
+
     fault = 'python3 -I /usr/lib/nodia/memory_faults.py '
 
     try:
         print('Boot:', phase, flush=True)
+        if phase == 'network-fallback':
+            monitor = socket.socket(socket.AF_UNIX)
+            monitor.settimeout(10)
+            for attempt in range(100):
+                try:
+                    monitor.connect(str(root / 'qmp'))
+                    break
+                except (FileNotFoundError, ConnectionRefusedError):
+                    if attempt == 99:
+                        raise
+                    time.sleep(.05)
+            stream = monitor.makefile('rb')
+            assert 'QMP' in json.loads(stream.readline())
+
+            def qmp(command, **params):
+                monitor.sendall((json.dumps(dict(execute=command, arguments=params)) + '\n').encode())
+                while True:
+                    reply = json.loads(stream.readline())
+                    if 'event' not in reply:
+                        assert 'return' in reply, reply
+                        return
+
+            qmp('qmp_capabilities')
+            qmp('set_link', name='n', up=False)
+            qmp('cont')
         if vm.expect([b'Guide local', b'recovery shell', b'Kernel panic']):
             raise RuntimeError(vm.before[-700:])
         vm.expect_exact(b'# ')
+        if phase == 'network-fallback':
+            cmd('test "$(cat /sys/class/net/enx525400123456/carrier)" = 0')
+            cmd('test -z "$(ip -4 -o addr show dev enx525400123456)"')
+            cmd('test -n "$(pidof udhcpc)"')
+            qmp('set_link', name='n', up=True)
+            stream.close()
+            monitor.close()
+            cmd('i=0; until ip -4 addr show dev enx525400123456 | grep -q 10.0.2.15; do '
+                'i=$((i+1)); [ "$i" -lt 60 ] || break; sleep 1; done; test "$i" -lt 60')
+            print('Late cable: link down at console, DHCP lease after link up', flush=True)
         if phase == 'live':
             cmd('test $(wc -l </proc/swaps) -eq 1')
             cmd('ram swap 1 50', 'installation', False)
@@ -133,9 +250,223 @@ def boot(root, table, phase, log):
             cmd('python3 -I -c \'import os;s=os.stat("/data/.aios-swap");print(s.st_size,oct(s.st_mode&511))\'',
                 f'{gib * 1024 * MIB} 0o600')
             cmd('cat /proc/sys/vm/swappiness', '60' if gib == 16 else '35')
-            if phase in ('default', 'profiles'):
+            if phase == 'access':
+                cmd('test ! -s /run/sshd.pid')
+                check_closed()
+                vm.sendline(b'os')
+                for label, keys in [('Choisissez', b'++++++\r'), ('Mot de passe réservé', b'++\r'),
+                                    ('Chemin de la clé publique', b'/cfg/test.pub\r'),
+                                    ('pour revenir au menu', b'\r'), ('Mot de passe réservé', b'+\r')]:
+                    vm.expect_exact(label.encode(), timeout=25)
+                    vm.send(keys)
+                vm.expect_exact('12 caractères minimum'.encode(), timeout=25)
+                vm.logfile_read = None
+                try:
+                    vm.sendline(password)
+                    vm.expect_exact(b'Confirmer : ', timeout=15)
+                    assert password not in vm.before
+                    vm.sendline(password)
+                    vm.expect_exact(b'pour revenir au menu', timeout=35)
+                    assert password not in vm.before and b'Mot de passe admin' in vm.before, 'Password setup failed'
+                finally:
+                    vm.logfile_read = log
+                vm.sendline()
+                vm.expect_exact('Mot de passe réservé'.encode(), timeout=15)
+                vm.send(b'\x1b')
+                vm.expect_exact(b'Choisissez', timeout=15)
+                vm.send(b'\x1b')
+                vm.expect_exact(b'# ', timeout=15)
+                print('SSH menu import + masked password OK', flush=True)
+            if phase == 'access-disabled':
+                cmd('test -f /cfg/ssh/disabled && test ! -e /run/sshd.pid')
+                check_closed()
+                cmd('sshctl start')
+            if phase in ('default', 'profiles', 'network', 'api'):
                 cmd('sshctl import /cfg/test.pub')
             ssh(root)
+            if API:
+                if phase == 'api':
+                    cmd('model disk /dev/vdd1', 'model list', answer='oui')
+                    cmd('model use disk:fixture.gguf', 'HTTP OK')
+                    vm.sendline(b'os')
+                    for label, keys in [('Choisissez', b'\r'), ('Modèles et serveur', b'+' * 19 + b'\r'),
+                                        ('Local par défaut', b'+\r'), ('10.0.2.15', b'\r'),
+                                        ('IPv4 du serveur', b'10.0.2.15\r'), ('[oui/non]', b'oui\r'),
+                                        ('pour revenir au menu', b'\r'), ('Local par défaut', b'\x1b'),
+                                        ('Modèles et serveur', b'\x1b'), ('Choisissez', b'\x1b')]:
+                        vm.expect_exact(label.encode(), timeout=45)
+                        if label == 'pour revenir au menu':
+                            assert b'HTTP OK' in vm.before, vm.before[-450:]
+                        vm.send(keys)
+                    vm.expect_exact(b'# ')
+                    cmd('api key add', 'HTTP OK')
+                cmd('api status', 'https://127.0.0.1')
+                cmd('api certificate', 'Fingerprint')
+                cmd('api test Once', 'tokens: 8')
+                context = ssl.create_default_context(cadata=subprocess.check_output(
+                    ['ssh', *ssh_args(root), 'cat /cfg/aios/api.crt'], text=True))
+
+                def request(token, expected):
+                    client = http.client.HTTPSConnection('127.0.0.1', 18092, context=context, timeout=15)
+                    try:
+                        client.request('GET', '/v1/models', headers={'Authorization': 'Bearer ' + token})
+                        response = client.getresponse()
+                        response.read()
+                        assert response.status == expected, (response.status, expected)
+                    finally:
+                        client.close()
+
+                if phase != 'api-rotated':
+                    cmd('python3 -I /usr/lib/nodia/api_checks.py', 'HTTPS_KEYS_OK')
+                if phase == 'api':
+                    vm.logfile_read = None
+                    try:
+                        vm.sendline(b'cat /cfg/aios/api.key')
+                        for _ in range(2):
+                            vm.expect(rb'([a-f0-9]{64})\r')
+                            previous_keys.append(vm.match[1].decode())
+                        vm.expect_exact(b'# ')
+                    finally:
+                        vm.logfile_read = log
+                    assert len(set(previous_keys)) == 2
+                for token in previous_keys:
+                    request(token, 401 if phase == 'api-rotated' else 200)
+                if phase == 'api-reboot':
+                    cmd('api key remove ' + hashlib.sha256(previous_keys[1].encode()).hexdigest()[:16], 'HTTP OK')
+                    request(previous_keys[1], 401)
+                    request(previous_keys[0], 200)
+                    cmd('api key new', 'HTTP OK', answer='oui')
+                    cmd('test "$(wc -l </cfg/aios/api.key)" = 1')
+                    for token in previous_keys:
+                        request(token, 401)
+                    print('Single revocation and rotation: previous keys refused', flush=True)
+                if phase == 'api-rotated':
+                    vm.logfile_read = None
+                    try:
+                        vm.sendline(b'cat /cfg/aios/api.key')
+                        vm.expect(rb'([a-f0-9]{64})\r')
+                        active_key = vm.match[1].decode()
+                        vm.expect_exact(b'# ')
+                    finally:
+                        vm.logfile_read = log
+                    request(active_key, 200)
+                    print('Post-reboot 200 for replacement key', flush=True)
+                    print('Post-reboot 401 for both revoked keys', flush=True)
+                    cmd('api local', 'localhost')
+                    cmd('test ! -e /run/nodia/api.pem && test ! -e /run/nodia/lan.key')
+                    cmd('api test Once', 'tokens: 8')
+                else:
+                    print('HTTPS with verified certificate and two distinct keys OK', flush=True)
+            if phase == 'network-fallback':
+                cmd('net status', '10.0.2.15/24')
+                cmd('test -n "$(pidof udhcpc)"')
+                cmd('grep -F "trying wired DHCP" /run/boot.log')
+                ssh(root)
+                cmd('net dhcp enx525400123456', 'Configuration enregistrée')
+                cmd('test ! -e /run/aios-network-fallback')
+                ssh(root)
+            elif NETWORK:
+                if phase == 'network':
+                    cmd('net hostname BAD_NAME', 'minuscules', False)
+                    cmd('net static enx525400123456 10.0.2.15/24 192.168.3.1 10.0.2.3', 'passerelle', False)
+                    ssh(root)
+                    vm.sendline(b'os')
+                    for label, keys in [('Choisissez', b'+++++\r'), ('profils Wi-Fi', b'++\r'),
+                                        ('Interface filaire', b'\r'), ('IPv4/CIDR', b'10.0.2.15/24\r'),
+                                        ('Passerelle', b'10.0.2.2\r'), ('DNS', b'10.0.2.3\r'),
+                                        ('pour revenir au menu', b'\r'), ('profils Wi-Fi', b'++++++++++++\r'),
+                                        ('minuscules', b'nodia-qa\r'), ('pour revenir au menu', b'\r'),
+                                        ('profils Wi-Fi', b'+++++++\r'), ('SSID', b'QA Guest\r'),
+                                        ('Réseau caché', b'\r'), ('pour revenir au menu', b'\r'),
+                                        ('profils Wi-Fi', b'+' * 19 + b'\r'),
+                                        ('Choisir le fuseau horaire', b'+\r'), ('pour revenir au menu', b'\r'),
+                                        ('profils Wi-Fi', b'\x1b'), ('Choisissez', b'\x1b')]:
+                        vm.expect_exact(label.encode(), timeout=30)
+                        vm.send(keys)
+                    vm.expect_exact(b'# ')
+                    cmd('wifi country FR')
+                    cmd('wifi priority "QA Guest" 23')
+                    cmd('python3 -I /usr/lib/nodia/wifi_profiles.py', 'WPA_CONFIG_OK')
+                    cmd('net timezone ../etc/passwd', 'Fuseau horaire inconnu', False)
+                cmd('net timezone', 'Europe/Paris')
+                cmd('TZ=:/run/localtime date +%Z | grep -Ex "CEST|CET"')
+                cmd('hostname', 'nodia-qa')
+                cmd('wifi list', 'QA Guest')
+                cmd('net status', '10.0.2.15/24')
+                cmd('net route', 'default via 10.0.2.2')
+                cmd('net dns', 'nameserver 10.0.2.3')
+                cmd('test -z "$(pidof udhcpc)"')
+                ssh(root)
+                if phase == 'network-reboot':
+                    cmd('wifi forget "QA Guest"')
+                    assert 'QA Guest' not in cmd('wifi list')
+                    cmd('net dhcp enx525400123456', 'Configuration enregistrée')
+                    cmd('net status', '10.0.2.15/24')
+                    cmd('test -n "$(pidof udhcpc)"')
+                    ssh(root)
+                    cmd('echo invalid >/cfg/aios/network.json')
+                    cmd('printf "MODE=static\\nIFACE=absent0\\nADDRESS=192.168.8.3/24\\n" >/cfg/aios/network.conf')
+            if phase.startswith('access'):
+                vm.sendline(b'python3 -I /usr/lib/nodia/access_faults.py ' +
+                            (b'inject' if phase == 'access' else b'') + b'; echo __access=$?')
+                vm.expect_exact(b'Verify: ', timeout=20)
+                vm.logfile_read = None
+                try:
+                    vm.sendline(password)
+                    vm.expect(rb'__access=(\d+)\r', timeout=100)
+                    assert password not in vm.before
+                    log.write(vm.before)
+                    assert vm.match[1] == b'0' and b'LIBCRYPT_OK' in vm.before, vm.before[-500:]
+                finally:
+                    vm.logfile_read = log
+                vm.expect_exact(b'# ')
+                print('Target libcrypt: admin password verified', flush=True)
+                effective = cmd('/usr/sbin/sshd -T').lower().splitlines()
+                for setting in ('authenticationmethods publickey', 'permitrootlogin no',
+                                'passwordauthentication no', 'kbdinteractiveauthentication no',
+                                'allowusers admin', 'authorizedkeysfile /cfg/ssh/admin_authorized_keys'):
+                    assert setting in effective, (setting, effective)
+                cmd('python3 -I -c \'from pathlib import Path; s=Path("/etc/shadow"); '
+                    'h=Path("/cfg/aios/admin.hash"); assert s.samefile("/run/aios-shadow"); '
+                    'assert not (h.stat().st_mode & 0o077 or s.stat().st_mode & 0o077); '
+                    'p=dict(line.split(":")[:2] for line in s.read_text().splitlines()); '
+                    'assert p["root"]=="*" and p["admin"]==h.read_text().strip() and p["admin"].startswith("$y$")\'')
+                cmd('grep -q "^aios:.*:/usr/sbin/nologin$" /etc/passwd')
+                for user, flags in [('root', []), ('aios', []), ('admin', ['-oPubkeyAuthentication=no']),
+                                    ('admin', ['-oIdentityAgent=none', '-i', str(root / 'legacy')])]:
+                    args = ssh_args(root)[:-1]
+                    if '-i' in flags:
+                        del args[args.index('-i'):args.index('-i') + 2]
+                    args += [*flags, user + '@127.0.0.1', 'id -un']
+                    denied = subprocess.run(['ssh', *args], capture_output=True)
+                    assert denied.returncode == 255 and b'Permission denied (publickey)' in denied.stderr, denied.stderr
+                print('root, aios, no key and legacy key refused; admin hash mounted', flush=True)
+                if phase == 'access-reboot':
+                    cmd('sshctl restart')
+                    ssh(root)
+                    remote = pexpect.spawn('ssh', ['-T', *ssh_args(root), 'sh'], timeout=30, echo=False)
+                    remote.logfile_read = log
+                    try:
+                        remote.sendline(b'printf "before:%s:%s\\n" "$(id -un)" "$$"')
+                        remote.expect(rb'before:admin:([0-9]+)\r?\n')
+                        shell = remote.match[1]
+                        vm.sendline(b'menu --en')
+                        for label, keys in [(b'Choose a section', b'++++++\r'), (b'Password for sudo', b'++++++\r'),
+                                            (b'Press Enter to return', b'\r'), (b'Password for sudo', b'\x1b'),
+                                            (b'Choose a section', b'\x1b')]:
+                            vm.expect_exact(label, timeout=20)
+                            vm.send(keys)
+                        vm.expect_exact(b'# ')
+                        check_closed()
+                        remote.sendline(b'printf "after:%s:%s\\n" "$(id -un)" "$$"; exit 0')
+                        remote.expect(rb'after:admin:' + shell + rb'\r?\n')
+                        remote.expect(pexpect.EOF)
+                        remote.close()
+                        assert remote.exitstatus == 0
+                    finally:
+                        remote.close(force=True)
+                    print('English SSH menu: stopped new connections, existing shell preserved', flush=True)
+                    cmd('test ! -e /run/sshd.pid')
         listed = cmd('install-os list', '/dev/vdb')
         assert '/dev/vda' not in listed and '/dev/vdc' not in listed, listed
         if phase == 'profiles':
@@ -144,25 +475,105 @@ def boot(root, table, phase, log):
             cmd('ai estimate', 'KV=0.12 MiB')
             cmd('ai set context 4096', 'Contexte maximal', False)
             cmd('ai set context 1024', 'context=1024 x 1')
-            cmd('ai set parallel 2', 'context=1024 x 2')
-            cmd('ai set flash on', 'HTTP OK')
+            vm.sendline(b'os')
+            for label, keys in [('Choisissez', b'\r'), ('Modèles et serveur', b'+++++++\r'),
+                                ('Flash Attention : auto/on/off', b'+++++\r'), ('parallel', b'2\r'),
+                                ('pour revenir au menu', b'\r')]:
+                vm.expect_exact(label.encode(), timeout=50)
+                if label == 'pour revenir au menu':
+                    assert b'context=1024 x 2' in vm.before
+                vm.send(keys)
+            vm.expect_exact('Modèles et serveur'.encode(), timeout=20)
+            vm.send(b'\x1b')
+            vm.expect_exact('Choisissez'.encode(), timeout=20)
+            vm.send(b'\x1b')
+            vm.expect_exact(b'# ')
+            print('Advanced menu: context=1024 x 2', flush=True)
             for fmt in ['f16', 'q8_0', 'q4_0']:
-                cmd('ai set kv ' + fmt)
+                cmd('mv /data/logs/llama-server.log /data/logs/previous-test.log')
+                cmd('ai set flash on' if fmt == 'f16' else 'ai set kv ' + fmt, 'HTTP OK')
                 cmd('api test Once', 'tokens: 8')
                 logline = cmd("grep 'cells, .*K (' /data/logs/llama-server.log | tail -1")
                 assert f'K ({fmt})' in logline and f'V ({fmt})' in logline, logline
+                cmd("grep -E 'flash_attn += enabled' /data/logs/llama-server.log")
                 print('KV actual:', fmt, flush=True)
             cmd('ai set flash off', 'exige Flash Attention', False)
             cmd('ai set backend vulkan', 'Retour aux réglages', False)
             cmd('api test Once', 'tokens: 8')
             cmd('ai profile', '"parallel": 2')
+            cmd('ai set top-k 17', 'HTTP OK')
+            cmd('python3 -I /usr/lib/nodia/parallel_requests.py', 'T37_OK')
+            stats = cmd('ai stats', 'En attente : 0')
+            assert float(stats.split('Débit moyen : ')[1].split()[0]) > 0
+            print('T37: 2 processing + 1 queued, 3 completions', flush=True)
+            cmd('ai set max-tokens 5', 'HTTP OK')
+            cmd('api ask Once', 'tokens: 5')
+            cmd('ai set cache-prompt off', 'HTTP OK')
+            cmd('ai set idle 3', 'HTTP OK')
+            cmd('grep -q fixture.gguf /proc/$(pidof llama-server)/maps')
+            cmd('sleep 5')
+            cmd('ai stats', 'déchargé')
+            cmd('test -r /proc/$(pidof llama-server)/maps && ! grep -q fixture.gguf /proc/$(pidof llama-server)/maps')
+            cmd('api test Once', 'tokens: 8')
+            cmd('grep -q fixture.gguf /proc/$(pidof llama-server)/maps')
+            cmd('ai set idle 0', 'HTTP OK')
+            cmd('cp /run/nodia/library/fixture.gguf /data/models/second.gguf')
+            cmd('python3 -I -c \'import sys;sys.path.insert(0,"/usr/lib/nodia");import engine;'
+                'engine.launch=lambda *a,**k:(_ for _ in ()).throw(ValueError("injected"));'
+                'engine.select_model(["second.gguf"])\'', 'Sélection précédente restaurée', False)
+            cmd('test "$(readlink /data/models/current.gguf)" = /run/nodia/library/fixture.gguf')
+            cmd('api test Once', 'tokens: 8')
+            print('Profile generation, sleep, wake and model rollback OK', flush=True)
             cmd('ai stop')
         if phase == 'profile-reboot':
             cmd('api test Once', 'tokens: 8')
             cmd('ai profile', '"kv-v": "q4_0"')
             cmd('ai reset', 'context=512 x 1')
             cmd('api test Once', 'tokens: 8')
+            vm.sendline(b'os')
+            for label, keys in [('Choisissez', b'\r'), ('Modèles et serveur', b'+' * 18 + b'\r'),
+                                ('Interrompre le serveur', b'\r'), ('pour revenir au menu', b'\r'),
+                                ('Modèles et serveur', b'\x1b'), ('Choisissez', b'\x1b')]:
+                vm.expect_exact(label.encode(), timeout=210)
+                if label == 'pour revenir au menu':
+                    assert b'Profil mesur' in vm.before and b'HTTP OK' in vm.before, vm.before[-600:]
+                    assert 'Mesure réutilisée : cpu'.encode() in vm.before
+                vm.send(keys)
+            vm.expect_exact(b'# ')
+            cmd('ai profile', '"threads":')
+            cmd('ai retest', 'Mesure enregistrée : cpu')
+            cmd('api test Once', 'tokens: 8')
+            print('T40: optimized profile saved and CPU comparison reused', flush=True)
+            for expected in ('relancé 1/2', 'relancé 2/2', 'arrêt après deux relances'):
+                cmd('kill -9 $(pidof llama-server)')
+                await_event(expected)
+                if expected.startswith('relancé'):
+                    cmd('api test Once', 'tokens: 8')
+            cmd('test ! -e /run/nodia/watch && test -z "$(pidof llama-server)"')
+            cmd('ai status', 'arrêt après deux relances')
+            cmd('ai start', 'HTTP OK')
+            cmd('kill -9 $(pidof llama-server)')
+            await_event('relance 1/2')
             cmd('ai stop')
+            cmd('sleep 5')
+            cmd('test ! -e /run/nodia/watch && test -z "$(pidof llama-server)"')
+            print('T24: two recoveries, bounded stop and manual cancellation OK', flush=True)
+            cmd('ai start', 'HTTP OK')
+            cmd('ai status', 'Supervision : ON')
+            cmd('mv /run/nodia/backend /run/nodia/qa-backend')
+            cmd('kill -9 $(pidof llama-server)')
+            await_event('Supervision interrompue')
+            cmd('ai status', 'Supervision interrompue')
+            cmd('ai start', 'HTTP OK')
+            cmd('kill -9 $(pidof llama-server)')
+            await_event('relance 1/2')
+            cmd('mv /data/models/current.gguf /data/models/qa-link')
+            await_event('relance 2/2')
+            cmd('mv /data/models/qa-link /data/models/current.gguf')
+            await_event('relancé 2/2')
+            cmd('api test Once', 'tokens: 8')
+            cmd('ai stop')
+            print('T24: watcher diagnostic and failed first retry recovery OK', flush=True)
         if phase == 'default':
             cmd('ram swap 0 60', '1–256', False)
             cmd('ram swap 256 60', 'insuffisant', False)
@@ -212,14 +623,14 @@ def boot(root, table, phase, log):
             remote.logfile_read = log
             try:
                 remote.sendline(b'printf "avant:%s:%s\\n" "$(id -un)" "$$"')
-                remote.expect(rb'avant:aios:([0-9]+)\r?\n')
+                remote.expect(rb'avant:admin:([0-9]+)\r?\n')
                 shell_pid = remote.match[1]
                 cmd('echo 0 >/sys/fs/cgroup/nodia/memory.swap.max')
                 cmd('echo 1048576 >/sys/fs/cgroup/nodia/memory.max')
                 cmd('cat /sys/fs/cgroup/nodia/memory.events', 'oom_group_kill 1')
                 cmd('grep -q "^populated 0" /sys/fs/cgroup/nodia/cgroup.events')
                 remote.sendline(b'printf "apres:%s:%s\\n" "$(id -un)" "$$"; exit 0')
-                remote.expect(rb'apres:aios:' + shell_pid + rb'\r?\n')
+                remote.expect(rb'apres:admin:' + shell_pid + rb'\r?\n')
                 remote.expect(pexpect.EOF)
                 remote.close()
                 assert remote.exitstatus == 0 and remote.signalstatus is None
@@ -227,6 +638,8 @@ def boot(root, table, phase, log):
             finally:
                 remote.close(force=True)
             cmd('ai status', 'Serveur au repos')
+            await_event('Mémoire épuisée')
+            cmd('test ! -e /run/nodia/watch && test -z "$(pidof llama-server)"')
             cmd('model disk off')
             cmd('test ! -e /run/nodia/library/fixture.gguf')
             cmd('python3 -I -c \'import sys;sys.path.insert(0,"/usr/lib/nodia");import engine;engine.prepare(128)\'')
@@ -248,7 +661,7 @@ def boot(root, table, phase, log):
         vm.close(force=True)
 
 
-name = 'profiles' if PROFILES else 'memory'
+name = 'api' if API else 'network' if NETWORK else 'access' if ACCESS else 'profiles' if PROFILES else 'memory'
 with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.log', 'wb') as log:
     root = Path(folder).resolve()
     fixture(root)
@@ -265,11 +678,22 @@ with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.
     shutil.copyfile(BASE / 'rootfs.squashfs', root / 'slot/boot/rootfs.squashfs')
     run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', root / 'id')
     shutil.copyfile(root / 'id.pub', root / 'cfg/test.pub')
+    if ACCESS:
+        run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', root / 'legacy')
+        shutil.copyfile(root / 'legacy.pub', root / 'cfg/ssh/authorized_keys')
     create(root / 'models/fixture.gguf')
     for part, source in [('SYS_A', 'slot'), ('CFG', 'cfg'), ('DATA', 'data')]:
         ext4(root / 'system', table[part], root / source)
     ext4(root / 'library', extra['LIBRARY'], root / 'models')
     ext4(root / 'small', replacement['WRONG'], root / 'data')
     phases = ('profiles', 'profile-reboot') if PROFILES else ('default', 'recovered', 'resized', 'live')
+    if ACCESS:
+        phases = ('access', 'access-reboot', 'access-disabled')
+    if NETWORK:
+        phases = ('network', 'network-reboot', 'network-fallback')
+    if API:
+        previous_keys = []
+        phases = ('api', 'api-reboot', 'api-rotated')
+    password = secrets.token_hex(14).encode() if ACCESS else None
     for phase in phases:
-        boot(root, table, phase, log)
+        boot(root, table, phase, log, password)

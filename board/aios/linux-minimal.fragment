@@ -51,6 +51,13 @@ CONFIG_ZRAM=m
 CONFIG_ZSMALLOC=y
 CONFIG_ZSWAP=y
 
+# --- Pare-feu IPv4/IPv6 chargé avant configuration du réseau ---
+CONFIG_NETFILTER=y
+CONFIG_NF_CONNTRACK=y
+CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_INET=y
+CONFIG_NFT_CT=y
+
 # --- Console / graphique minimal ---
 CONFIG_VGA_CONSOLE=y
 CONFIG_FRAMEBUFFER_CONSOLE=y

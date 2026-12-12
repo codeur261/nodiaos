@@ -63,14 +63,23 @@ Example: help --fr model    •    Tab completes command names.'
   ai set context 2048   Tokens par requête ; ai set parallel 2
   ai set kv q8_0        K et V : f16, q8_0, q4_0 ; flash auto|on|off
   ai set kv-k f16       Régler K ou V séparément (kv-v)
+  ai set cache-prompt on|off   Réutiliser le début des requêtes
+  ai set idle 300       Décharger après 300 s sans activité ; 0 = jamais
+  ai stats              Débit, requêtes en attente, mémoire, KV estimé
+  api ask TXT           Générer avec le profil ; api test TXT teste 8 tokens
   ai estimate           Estimer poids, cache KV et tampons
   ai profile            Réglages globaux et surcharges du modèle
   ai reset              Réinitialiser le modèle ; --global pour le socle
   ai set --global threads 2   Valeur commune. Menu : os → IA → Avancés
   ai bench     Mesurer les performances du modèle actif
+  ai retest    Refaire la comparaison CPU/Vulkan (30 s par essai)
+  ai tune      Optimiser threads, batch et KV du modèle. Interrompt le serveur.
+               os → IA → Optimiser ; ai reset rétablit le profil par défaut.
   ai ask TXT   Complétion directe ; api ask TXT si le serveur tourne
   ai start     Démarrer le serveur local avec le modèle actif
   ai status    Vérifier le processus et le modèle
+               Dernier incident : 2 relances maximum (3 s, 10 s), aucune après OOM.
+               ai stop annule la relance ; ai start repart à zéro.
   ai stop      Arrêter le serveur
   ai restart   Recharger après un changement de modèle
   ai logs      Lire les dernières lignes du journal
@@ -85,14 +94,23 @@ Example: help --fr model    •    Tab completes command names.'
   ai set context 2048   Tokens per request; ai set parallel 2
   ai set kv q8_0        K and V: f16, q8_0, q4_0; flash auto|on|off
   ai set kv-k f16       Set K or V separately (kv-v)
+  ai set cache-prompt on|off   Reuse common prompt prefixes
+  ai set idle 300       Unload after 300 idle seconds; 0 = never
+  ai stats              Throughput, queued requests, memory, estimated KV
+  api ask TXT           Use profile defaults; api test TXT tests 8 tokens
   ai estimate           Estimate weights, KV cache and buffers
   ai profile            Global and per-model settings
   ai reset              Reset model settings; --global for defaults
   ai set --global threads 2   Shared setting. Menu: os → AI → Advanced
   ai bench     Benchmark the current model
+  ai retest    Repeat CPU/Vulkan comparison (30 s per trial)
+  ai tune      Optimize model threads, batch and KV. Interrupts the server.
+               os → AI → Optimize; ai reset restores the default profile.
   ai ask TXT   Direct completion; api ask TXT when the server is running
   ai start     Start the local server with the selected model
   ai status    Check process and model
+               Last incident: at most 2 retries (3 s, 10 s); none after OOM.
+               ai stop cancels pending retries; ai start resets the count.
   ai stop      Stop the server
   ai restart   Reload after changing models
   ai logs      Read the latest log entries
@@ -134,14 +152,20 @@ The format check does not guarantee model compatibility.'
 ip route        Route par défaut
 iw dev          Interfaces Wi-Fi détectées
 menu            État réseau et empreinte SSH
-SSH : ssh aios@ADRESSE_IP (clé publique dans /cfg/ssh/authorized_keys)
-QEMU : ssh -p 2222 aios@127.0.0.1 depuis la machine hôte.' \
+SSH : os → Administration et SSH → importer ou coller une clé publique.
+Connexion : ssh admin@ADRESSE_IP ; root et aios sont refusés.
+Mot de passe sudo : sshctl password (console locale) ; puis sudo os.
+sshctl stop bloque les nouvelles connexions et conserve les sessions ouvertes.
+QEMU : ssh -p 2222 admin@127.0.0.1 depuis la machine hôte.' \
 			    'ip -br addr     Interface addresses
 ip route        Default route
 iw dev          Detected Wi-Fi interfaces
 menu            Network state and SSH fingerprint
-SSH: ssh aios@IP_ADDRESS (public key in /cfg/ssh/authorized_keys)
-QEMU: ssh -p 2222 aios@127.0.0.1 from the host.'
+SSH: os → Administration and SSH → import or paste a public key.
+Connect: ssh admin@IP_ADDRESS ; root and aios are denied.
+Sudo password: sshctl password (local console); then sudo os.
+sshctl stop blocks new connections and preserves existing sessions.
+QEMU: ssh -p 2222 admin@127.0.0.1 from the host.'
 			;;
 		systeme|système|system|menu|config|status|doctor|lang)
 			say 'menu             Ouvrir la configuration (flèches, Entrée, Échap)

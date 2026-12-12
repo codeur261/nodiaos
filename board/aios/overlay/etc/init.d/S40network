@@ -8,6 +8,7 @@
 #   WIFI_SSID=... WIFI_PSK=...
 # Fallback: DHCP on every wired interface.
 
+[ "$1" = start ] || exit 0
 CONF=/cfg/aios/network.conf
 MODE=dhcp
 IFACE=""
@@ -16,15 +17,34 @@ GATEWAY=""
 DNS=""
 WIFI_SSID=""
 WIFI_PSK=""
-[ -r "$CONF" ] && . "$CONF"
+# A legacy profile is data, never shell code.
+if [ -r "$CONF" ]; then
+	while IFS='=' read -r key value; do
+		value=${value#\"}
+		value=${value%\"}
+		case "$key" in
+			MODE) MODE=$value ;; IFACE) IFACE=$value ;;
+			ADDRESS) ADDRESS=$value ;; GATEWAY) GATEWAY=$value ;;
+			DNS) DNS=$value ;; WIFI_SSID) WIFI_SSID=$value ;; WIFI_PSK) WIFI_PSK=$value ;;
+		esac
+	done < "$CONF"
+fi
 
 mkdir -p /run
 ip link set lo up || exit 1
+if ! /usr/bin/net check-firewall; then
+	echo 'IAOs: firewall unavailable, network disabled'
+	exit 1
+fi
 [ -L /etc/resolv.conf ] || { rm -f /etc/resolv.conf; ln -s /run/resolv.conf /etc/resolv.conf; }
 
 if [ -r /cfg/aios/network.json ]; then
 	/usr/bin/net boot && exit 0
 	echo 'AIOS: network profile failed; trying wired DHCP'
+	touch /run/aios-network-fallback
+	MODE=dhcp
+	IFACE=""
+	WIFI_SSID=""
 fi
 
 wired_ifaces() {
@@ -34,6 +54,8 @@ wired_ifaces() {
 		[ "$i" = lo ] && continue
 		[ -e "$n/device" ] || continue
 		[ -d "$n/wireless" ] && continue
+		[ -e "$n/phy80211" ] && continue
+		[ "$(cat "$n/type")" = 1 ] || continue
 		echo "$i"
 	done
 }
@@ -49,7 +71,7 @@ wireless_ifaces() {
 if [ -n "$WIFI_SSID" ]; then
 	for w in $(wireless_ifaces); do
 		[ -n "$IFACE" ] && [ "$w" != "$IFACE" ] && continue
-		cat > /run/wpa_supplicant.conf <<EOF
+		(umask 077; cat > /run/wpa_supplicant.conf <<EOF
 ctrl_interface=/run/wpa_supplicant
 update_config=1
 network={
@@ -57,6 +79,7 @@ network={
 	psk="$WIFI_PSK"
 }
 EOF
+		)
 		ip link set "$w" up
 		wpa_supplicant -B -i "$w" -c /run/wpa_supplicant.conf
 		IFACE=$w
@@ -69,8 +92,10 @@ fi
 ip link set "$IFACE" up
 
 if [ "$MODE" = static ] && [ -n "$ADDRESS" ]; then
-	ip addr add "$ADDRESS" dev "$IFACE" 2>/dev/null || true
-	[ -n "$GATEWAY" ] && ip route add default via "$GATEWAY" 2>/dev/null || true
+	ip addr replace "$ADDRESS" dev "$IFACE" || exit 1
+	if [ -n "$GATEWAY" ]; then
+		ip route replace default via "$GATEWAY" dev "$IFACE" || exit 1
+	fi
 	: > /run/resolv.conf
 	for d in $DNS; do echo "nameserver $d" >> /run/resolv.conf; done
 else

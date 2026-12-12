@@ -2,10 +2,12 @@
 # Persistent, machine-unique SSH host keys and authorized_keys.
 # Keys live on CFG; never embedded in the reproducible image.
 
+[ "$1" = start ] || exit 0
+set -eu
 mountpoint -q /cfg || { echo "aios-ssh: /cfg not mounted, SSH disabled"; exit 0; }
 
 mkdir -p /cfg/ssh
-# sshd opens authorized_keys as aios. Allow traversal, not listing or writing.
+# sshd opens the public key list as admin. Never inherit legacy engine keys.
 chown root:root /cfg/ssh
 chmod 711 /cfg/ssh
 
@@ -16,8 +18,10 @@ fi
 chmod 600 /cfg/ssh/ssh_host_ed25519_key
 chmod 644 /cfg/ssh/ssh_host_ed25519_key.pub
 
-if [ -f /cfg/ssh/authorized_keys ]; then
-	chmod 644 /cfg/ssh/authorized_keys
+if [ -f /cfg/ssh/admin_authorized_keys ]; then
+	chown root:root /cfg/ssh/admin_authorized_keys
+	chmod 644 /cfg/ssh/admin_authorized_keys
 fi
 
 mkdir -p /run/sshd
+/usr/bin/python3 -I /usr/lib/nodia/admin.py

@@ -35,6 +35,47 @@ verified = pending
 version = 10.6p2
 verified = pending
 
+[sudo]
+version = 1.9.17p2
+url = https://www.sudo.ws/sudo/dist/sudo-1.9.17p2.tar.gz
+hash_source = Buildroot 2026.11 package/sudo/sudo.hash
+verified = pending
+
+[links]
+version = 2.30
+hash_source = Buildroot 2026.11 package/links/links.hash
+verified = pending
+
+[nftables]
+version = 1.1.7
+hash_source = Buildroot 2026.11 package/nftables/nftables.hash
+verified = pending
+
+[libmnl]
+version = 1.0.5
+hash_source = Buildroot 2026.11 package/libmnl/libmnl.hash
+verified = pending
+
+[libnftnl]
+version = 1.3.2
+hash_source = Buildroot 2026.11 package/libnftnl/libnftnl.hash
+verified = pending
+
+[tzdata]
+version = 2026e
+hash_source = Buildroot 2026.11 package/tzdata/tzdata.hash
+verified = pending
+
+[host-zic]
+version = 2026b
+hash_source = Buildroot 2026.11 package/zic/zic.hash
+verified = pending
+
+[wpa_supplicant]
+version = 2.12
+hash_source = Buildroot 2026.11 package/wpa_supplicant/wpa_supplicant.hash
+verified = yes
+
 [python3]
 version = 3.14.10
 verified = pending

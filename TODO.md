@@ -9,7 +9,7 @@ Une case de développement cochée n’est pas une certification des images fina
 | 3.1 Audit hors ligne | Fait | [Audit](docs/audit.md), `93c85fd` |
 | 3.3 Mémoire et swap | Tests de développement réussis | [Détail ci-dessous](#33--mémoire-et-swap) |
 | 3.4 Moteur IA, KV, contexte, API | En cours | Réglages et KV testés sur CPU ; Vulkan à valider |
-| 3.5 Réseau, Wi-Fi, SSH | À suivre | N1–N10 |
+| 3.5 Réseau, Wi-Fi, SSH | Partiel | Administration testée en VM hors sudo ; profils réseau en cours |
 | 3.2 Matériel et démarrage | À suivre | H1–H13 |
 | 3.6 Installation Live et par IP | À suivre | I1–I8 |
 | 3.7 SDK et installateur automatique de sources | À suivre | C1–C11, sans commande manuelle |
@@ -41,6 +41,25 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] T35 (développement) : estimation du KV, plafond GGUF à 2 048 tokens, demande à 4 096 refusée.
 - [x] T36 (CPU, modèle de test) : 1 024 tokens par requête × 2, génération avec K/V f16, q8_0 et q4_0, refus du cache V quantifié sans Flash Attention.
 - [x] T38 (développement) : si Vulkan forcé est indisponible, retour aux paramètres CPU et nouvelle génération ; profil relu après reboot, puis réinitialisé.
-- [ ] Essai réel du menu IA avancé et requêtes concurrentes T37.
-- [ ] E1–E3 : backend Vulkan, sélection mesurée, supervision et relances bornées.
-- [ ] Compléter les autres tâches E4–E16 du [plan](PLAN.md), dont les tests API et les profils de performance.
+- [x] Menu IA avancé : réglage du parallélisme. T37 : deux requêtes en cours et une en attente, trois réponses de 128 tokens, top-k 17.
+- [x] E16 (développement) : état de veille après inactivité et nouvelle génération après réveil. Mesure de la mémoire libérée encore à faire.
+- [ ] E15 : statistiques et KV estimé affichés ; contrôler le débit sous charge et la mémoire réelle.
+- [x] T24 sur CPU : deux relances (3 et 10 s) avec génération après chacune, arrêt au troisième échec et annulation manuelle. Après OOM, maintien du shell SSH admin PID 302, aucune relance.
+- [x] T40 sur CPU : menu Optimiser, mesures llama-bench, profil écrit puis cache réutilisé au lancement.
+- [ ] E1–E3 : produire le backend Vulkan et mesurer la comparaison et le repli sur GPU réel.
+- [x] T24 complément : diagnostic du superviseur et récupération après échec de la première relance.
+- [x] E14 partiel : menu HTTPS, contrôle du certificat, deux clés, réponses OpenAI, révocation individuelle puis rotation ; les deux anciennes clés reçoivent 401 après redémarrage.
+- [ ] Compléter E4–E16 du [plan](PLAN.md), dont la passerelle Ollama, l’interface web et les profils GPU.
+
+## 3.5 — Accès et réseau
+
+- [x] QEMU de développement : import de clé et mot de passe masqué dans le menu FR ; vérification yescrypt avec libcrypt après redémarrage ; refus SSH de root, aios, ancienne clé et accès sans clé.
+- [x] Menu EN : blocage des nouvelles connexions, maintien de la session existante et désactivation persistante. Refus du changement de mot de passe sur pseudo-terminal root.
+- [ ] N6a : sudo réel à compiler puis tester, dont refus, absence de cache, menu élevé par SSH. Étendre les essais aux coupures et aux erreurs de restauration.
+- [x] Développement : menu réseau FR, IP fixe avec DNS et route, nom d’hôte persistants puis retour au DHCP et SSH. Essai `--network` en réseau isolé.
+- [x] wpa_supplicant 2.12 recompilé avec EAP et WPA3. Lecture des profils ouvert caché, personnel SAE/WPA2, PEAP, TTLS, TLS par le binaire cible en VM, sans radio.
+- [x] Restauration de l’IP fixe héritée après erreur de route ; secours DHCP si JSON invalide et réenregistrement depuis la console.
+- [x] N7 hôte isolé : TCP 22 accessible, 8080 puis 8081 ouverts séparément puis refermés ; règles chargées deux fois.
+- [x] N1 en VM : démarrage câble débranché, rétablissement du lien par QMP, adresse DHCP puis SSH sans intervention dans l’invité.
+- [x] N9 en VM : choix de Paris au menu, refus d’un chemin invalide et persistance après redémarrage avec deux fichiers TZif de test.
+- [ ] N1–N5, N7–N10 : DNS et route DHCP, association et migration Wi-Fi, portail, installation, pare-feu et tzdata cibles, nom local, administration distante.

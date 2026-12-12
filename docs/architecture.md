@@ -65,14 +65,18 @@ Le rootfs reste en lecture seule. Le seul état persistant est CFG + DATA
 BusyBox init (`/etc/inittab`), scripts dans `board/aios/overlay/etc/init.d` :
 
 - `S01persist` : monte CFG/DATA (PARTUUID).
-- `S05sshkeys` : génère les clés hôte uniques sur CFG (jamais dans l'image).
+- `S05sshkeys` : génère les clés hôte uniques sur CFG. Le hash yescrypt
+  de `admin`, s’il a été défini, est réinjecté dans une copie en RAM du
+  `/etc/shadow` du slot courant. Aucun mot de passe dans l’image.
 - `S40network` : DHCP ou statique, Wi-Fi (wpa_supplicant), NTP (chronyd).
-- `S50sshd` : serveur SSH, **clés uniquement**, mot de passe et root
-  distants désactivés.
+- `S50sshd` : uniquement `admin` par clé publique ; aucun démarrage sans
+  clé autorisée ou lorsque le service a été désactivé depuis `os`.
 - `S90aios-runtime` : lance llama-server pour l'utilisateur dédié `aios`.
 
-La console série/tty a un **root sans mot de passe** (autologin). C'est un
-choix assumé d'appliance : l'accès physique = accès root. SSH reste à clés.
+La console série/tty ouvre directement un shell `root` ; son mot de passe
+est verrouillé. À distance, `sudo` est configuré pour demander le mot de
+passe personnel d’`admin` à chaque invocation. Le compte moteur `aios`
+a un shell `nologin` et aucun droit `sudo`.
 
 ## Vulkan (étape D)
 

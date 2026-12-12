@@ -10,21 +10,30 @@ USAGE = {
            "os info | status | config | doctor | monitor | logs | lang fr|en\n"
            "os cpu | gpu | ram | disk | usb | net | ip | wifi | ssh | dev\n"
            "os ai | models | api | services | pkg | install | update | reboot | off"),
-    "net": ("Réseau : appliquer et mémoriser", "Network: apply and save",
-            "net status | ip | dns | route | usage | test | dhcp IFACE\n"
-            "net static IFACE 192.168.1.25/24 192.168.1.1 192.168.1.1"),
-    "wifi": ("Wi-Fi personnel WPA2 : mot de passe demandé", "WPA2 personal: password prompted",
-             "wifi list | scan | status | connect SSID | disconnect | forget"),
+    "net": ("os → Réseau et Wi-Fi : IP, nom, fuseau horaire et pare-feu. API fermée par défaut.",
+            "os → Network and Wi-Fi: IP, name, timezone and firewall. API closed by default.",
+            "net firewall | zones | timezone Europe/Paris\n"
+            "net status | dns | route | test | portal | hostname NOM\n"
+            "net dhcp IFACE | net static IFACE 192.168.1.25/24 192.168.1.1 1.1.1.1"),
+    "wifi": ("Wi-Fi personnel, entreprise ou ouvert ; plusieurs réseaux par priorité",
+             "Personal, enterprise or open Wi-Fi; multiple networks by priority",
+             "wifi list | scan | status | personal SSID [hidden] | open SSID [hidden]\n"
+             "wifi enterprise SSID [hidden] | connect SSID | priority SSID 0-100\n"
+             "wifi adapters | adapter IFACE\n"
+             "wifi country FR | disconnect | forget SSID | portal"),
     "pkg": ("Paquets locaux ou dépôt HTTPS signé", "Local packages or signed HTTPS repository",
             "pkg installed | list | update | install ./app.ipk | remove NAME"),
-    "api": ("Serveur local llama.cpp", "Local llama.cpp server",
-            "api lan | local | key | start | stop | restart | status | test | models | ask \"Once\""),
+    "api": ("os → IA → Partage API. HTTP en réseau de confiance uniquement. HTTPS : vérifier l’empreinte de /cfg/aios/api.crt.",
+            "os → AI → API sharing. HTTP on trusted networks only. HTTPS: verify the fingerprint of /cfg/aios/api.crt.",
+            "api lan | https IPv4 | certificate | local | keys | key [ID] | key add | key remove ID | key new\n"
+            "api start | stop | restart | stats | status | test | models | ask \"Once\""),
     "engine": ("Moteur CPU llama.cpp", "llama.cpp CPU engine",
                "engine version | config | start | stop | status | bench | logs"),
     "monitor": ("Actualisation toutes les 2 s, Ctrl+C pour quitter", "Refresh every 2s, Ctrl+C to quit",
                 "monitor | monitor once"),
-    "sshctl": ("SSH par clé publique uniquement", "SSH by public key only",
-               "sshctl status | fingerprint | keys | import FILE.pub | start | stop | restart"),
+    "sshctl": ("os → Administration et SSH : admin par clé uniquement, mot de passe pour sudo.",
+                "os → Administration and SSH: key-only admin login, password for sudo.",
+                "sshctl status | fingerprint | keys | import FILE.pub | paste | password | start | stop | restart"),
     "services": ("Services locaux", "Local services", "services list | status | start|stop|restart ai|ssh"),
     "logs": ("Journaux", "Logs", "logs boot | ai | kernel"),
     "usb": ("Support amovible en lecture seule", "Read-only removable media",
@@ -50,29 +59,46 @@ def help_for(cmd):
 
 def ssh(action, args):
     base = Path("/cfg/ssh")
-    keys = base / "authorized_keys"
+    keys = base / "admin_authorized_keys"
+    disabled = base / 'disabled'
     if action in ("", "status", "fingerprint"):
         run("ssh-keygen", "-lf", base / "ssh_host_ed25519_key.pub")
         if action != "fingerprint":
             print("sshd:", "ON" if subprocess.call(["pidof", "sshd"], stdout=subprocess.DEVNULL) == 0 else "OFF")
+            print('SSH: admin | publickey | root: OFF | aios: OFF')
+            if os.geteuid() == 0:
+                from admin import HASH
+                print('sudo:', shutil.which('sudo') or tr('absent', 'missing'),
+                      '|', tr('mot de passe défini', 'password set') if HASH.exists() else tr('mot de passe à définir', 'set password first'))
         return
     if action == "keys":
         print(keys.read_text() if keys.exists() else "-")
         return
     root()
     mounted(Path("/cfg"))
-    if action == "import":
-        require(len(args) == 1, "Voir aide sshctl", "See help sshctl")
-        key = Path(args[0]).read_text().strip()
+    if action == 'password':
+        from admin import change_password
+        return change_password()
+    if action in ('import', 'paste'):
+        require(len(args) == (1 if action == 'import' else 0), 'Voir aide sshctl', 'See help sshctl')
+        key = (Path(args[0]).read_text() if args else input(tr('Clé publique : ', 'Public key: '))).strip()
         require("\n" not in key and key.startswith(("ssh-ed25519 ", "ssh-rsa ", "ecdsa-sha2-")),
                 "Clé publique attendue.", "Expected public key.")
-        run("ssh-keygen", "-lf", Path(args[0]).absolute())
+        run('ssh-keygen', '-lf', '-', input=(key + '\n').encode())
         old = keys.read_text().splitlines() if keys.exists() else []
         if key not in old:
             save(keys, "\n".join(old + [key]) + "\n", 0o644)
+        if not disabled.exists():
+            ssh('start', [])
+        print(tr('Clé admin enregistrée', 'Admin key saved'))
         return
     require(action in ("start", "stop", "restart"), "Voir aide sshctl", "See help sshctl")
     pid = Path("/run/sshd.pid")
+    if action == 'stop':
+        save(disabled, '1\n')
+    else:
+        require(keys.is_file() and keys.stat().st_size, 'Importez une clé admin', 'Import an admin key')
+        disabled.unlink(missing_ok=True)
     if action != "start" and pid.exists():
         number = int(pid.read_text())
         require(number > 1 and os.readlink(f"/proc/{number}/exe") == "/usr/sbin/sshd",
@@ -82,9 +108,15 @@ def ssh(action, args):
             if not pid.exists():
                 break
             time.sleep(.1)
+        require(not pid.exists(), 'Arrêt SSH incomplet', 'SSH shutdown incomplete')
     if action != "stop" and not pid.exists():
         run("/usr/sbin/sshd", "-t")
         run("/etc/init.d/S50sshd", "start")
+        for _ in range(30):
+            if pid.is_file():
+                return
+            time.sleep(.1)
+        raise ValueError(tr('Démarrage SSH impossible', 'SSH failed to start'))
 
 
 def monitor(once):

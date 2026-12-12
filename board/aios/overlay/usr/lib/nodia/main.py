@@ -30,12 +30,10 @@ def dispatch(cmd, argv):
     if cmd == "model" or (cmd == "ai" and action in (
             "search", "recommend", "pull", "use", "rm", "list", "import", "verify")):
         from models import manage
-        manage(action or "list", args)
         if action == "use":
-            from engine import launch, members, config
-            if members() or config()[0]["autostart"] == "on":
-                launch("restart", [])
-        return
+            from engine import select_model
+            return select_model(args)
+        return manage(action or "list", args)
     if cmd in ("ai", "engine", "api"):
         from engine import LOG, api, configure, launch
         if action in ("config", "set", "estimate", "profile", "reset"):
@@ -45,11 +43,11 @@ def dispatch(cmd, argv):
             return run("tail", "-n", "40", LOG)
         if action in ("version", "list") or (cmd == "engine" and not action):
             return run("llama-server", "--version")
-        if action in ("monitor", "stats"):
+        if action == "monitor":
             return dispatch("monitor", args)
-        if cmd == "api" or action in ("status", "test", "info", "models", ""):
+        if cmd == "api" or action in ("status", "stats", "test", "info", "models", ""):
             return api(action or "status", args)
-        require(action in ("start", "stop", "restart", "boot", "chat", "run", "ask", "bench"),
+        require(action in ("start", "stop", "restart", "boot", "chat", "run", "ask", "bench", "tune", "retest"),
                 "Voir aide ai", "See help ai")
         return launch(action, args)
     if cmd in ("net", "wifi"):
@@ -69,7 +67,10 @@ if __name__ == "__main__":
             RUN.mkdir(mode=0o755, exist_ok=True)
             if any(a in ("start", "stop", "restart", "boot", "set", "reset", "pull", "import",
                          "use", "rm", "remove", "apply", "install", "run", "chat", "ask",
-                         "bench", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap") for a in sys.argv[1:]):
+                         "bench", "tune", "retest", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap",
+                         "password", "paste", "https", "key", "dhcp", "static", "hostname", "adapter", "country", "timezone",
+                         "open", "personal", "enterprise", "connect", "disconnect", "forget", "priority")
+                   for a in sys.argv[1:]):
                 lock = (RUN / "control.lock").open("a")
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         dispatch(sys.argv[1], sys.argv[2:])

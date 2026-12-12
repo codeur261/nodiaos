@@ -1,0 +1,4 @@
+Defaults env_reset, use_pty, timestamp_timeout=0
+Defaults secure_path="/usr/sbin:/usr/bin:/sbin:/bin"
+root ALL=(ALL:ALL) ALL
+admin ALL=(root) PASSWD: ALL

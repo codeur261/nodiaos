@@ -5,6 +5,24 @@ Les étapes suivent la mission : A → G. Toute case « testé » doit correspon
 
 Légende : ✔ implémenté · ⬇ compilé · 🖥 testé QEMU · 💻 testé matériel · ○ restant
 
+## Essais de développement hors certification
+
+`tests/memory-qemu.py` démarre directement le noyau `0eb2c696…` et le
+SquashFS `4c63f403…` avec un initramfs modifié et des disques jetables.
+Les trois premières lignes de chaque `logs/*-qemu.log` identifient les
+artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
+
+| Parcours | Résultat observé | Limite |
+|---|---|---|
+| `--profiles` | T24, T37 et T40 CPU, récupération et arrêt borné | GGUF synthétique |
+| `--api` avec `QA_OPENSSL` | HTTPS vérifié, deux clés révoquées (401), nouvelle clé (200) après reboot | CLI OpenSSL cible injecté |
+| `--network` avec `QA_WPA` | Paris persistant, restauration IP, JSON invalide, câble tardif et SSH | WPA cible et deux TZif injectés ; pas de radio |
+| `python3 tests/firewall.py` | Menu FR, TCP 22, ouverture puis fermeture des ports API | nftables et noyau **hôte**, espaces réseau isolés |
+
+La fixture QEMU neutralise les appels nft car l’ancien noyau n’a pas
+NF_TABLES. Refaire les contrôles avec le vrai S35nftables, vérifier le
+refus de mise en réseau sans règles et tester `/etc/localtime` sans `TZ`.
+
 ## A — Sources et squelette
 
 - [ ] Buildroot 2026.11 téléchargé, sha256 vérifié (55ca95e9…).

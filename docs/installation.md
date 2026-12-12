@@ -1,5 +1,24 @@
 # Installation IAOs sur un autre PC
 
+## Administration du système installé
+
+La console physique donne accès à `root`. À distance, ouvrir **os →
+Administration et SSH** sur la console de la machine pour définir le mot
+de passe personnel de `admin` destiné à sudo et importer ou coller la clé
+**publique** de l’administrateur. Une ancienne clé du compte moteur `aios`
+n’est pas automatiquement promue. Le service reste fermé tant qu’aucune
+clé admin n’a été installée. La désactivation explicite persiste au
+redémarrage et bloque les nouvelles connexions. Les sessions déjà ouvertes
+restent utilisables jusqu’à leur fermeture. Le changement de mot de passe
+se fait uniquement sur la console locale ou série du système installé.
+
+Se connecter avec `ssh admin@ADRESSE_IP` et vérifier l’empreinte affichée sur
+la console. Pour administrer depuis la session SSH, utiliser `os` →
+**Administration et SSH → Ouvrir le menu administrateur avec sudo** ou
+`sudo os`. SSH refuse l’accès direct à root, au compte moteur et par mot de
+passe. Sur Internet, préférer un VPN plutôt que de rediriger le port SSH
+ou le port HTTP de l’IA sur le routeur.
+
 Les deux supports sont des images disque USB brutes, pas des ISO. Depuis
 Linux Mint, utiliser **Disques → sélectionner la clé → Restaurer l’image
 disque**. Vérifier le modèle et la capacité de la clé avant de confirmer :
