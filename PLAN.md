@@ -1,7 +1,8 @@
 # IAOs V1 — Plan complet de finalisation et de déploiement
 
-Statut : **en attente du GO utilisateur**. Aucune compilation en cours.
-Images supprimées. Le code modifié depuis le dernier test n’est pas validé.
+Statut : **GO reçu ; cadre et audit initial terminés**. Voir
+[`docs/audit.md`](docs/audit.md) au point de contrôle avant l’implémentation.
+Aucune compilation lancée à ce jalon.
 
 ## 0. Définition de « terminé »
 
@@ -9,10 +10,13 @@ La V1 est livrable seulement si, **sur une même version figée** :
 
 1. Live USB, mini-installateur réseau et disque QEMU sont générés sans
    erreur, vérifiés et signés ;
-2. toute la matrice QEMU (section 4) est réussie, avec journaux ;
-3. Vulkan est testé sur le GPU Intel de ce PC et le repli CPU est testé ;
+2. toute la matrice QEMU (section 4) est réussie ; rapports avec empreintes
+   des supports, versions et codes de sortie ;
+3. le backend Vulkan de cette même version est testé sur l’Intel de ce PC,
+   et le repli CPU est testé. Un test sous chroot ne valide pas le noyau IAOs ;
 4. `controle-iaos` (GPT-6.1) ne signale plus de P0 ;
-5. documentation FR/EN et `make legal-info` sont produits.
+5. documentation FR/EN, `make legal-info` et droits de redistribution sont vérifiés ;
+6. deux builds propres sont comparés, et toute différence est expliquée.
 
 La validation matérielle finale vient ensuite de ton test réel.
 
@@ -47,8 +51,10 @@ La validation matérielle finale vient ensuite de ton test réel.
 - B13 `output-cpu/` contient la configuration Vulkan.
 - B14 `sources.lock`, tests console, docs non à jour.
 - B15 Ni `legal-info` ni licences firmwares.
-- B16 Compilation native impossible : ni en-têtes C, ni `crt1.o`, ni
-  `libc.so`, ni cmake, pkg-config, pip. Aucun installateur de sources.
+- B16 Un SDK natif existe sous `/opt/aios-sdk` (dont `stdio.h`, `crt1.o`,
+  `libc.so`) ; compilation et exécution natives à démontrer. CMake,
+  pkg-config comme commande, pip et les autres outils cibles restent à
+  vérifier ou intégrer. Aucun installateur de sources.
 - B17 Contexte plafonné à 32768 sans tenir compte du modèle ; aucun réglage
   du cache KV, du batch, de flash attention, du parallélisme ni de la
   génération ; aucune estimation mémoire ; aucun profil par modèle.
@@ -58,7 +64,7 @@ La validation matérielle finale vient ensuite de ton test réel.
 | ID | Sujet | Décision ou recommandation |
 |---|---|---|
 | D1 | Variantes | Image unique CPU + Vulkan, Vulkan facultatif à l’exécution |
-| D2 | Disque minimal | 24 Gio ; sous 32 Gio, swap réduit proposé avec avertissement |
+| D2 | Disque minimal | 24 Gio ou plus selon les artefacts ; réservation de 16 Gio par défaut, sans réduction automatique. Taille modifiable explicitement dans le menu. |
 | D3 | zram | Désactivé par défaut, option du menu |
 | D4 | Validation de mise à jour | Automatique après contrôle de santé, retour sinon |
 | D5 | Console locale root sans mot de passe | Conservée, documentée |
@@ -84,29 +90,30 @@ La validation matérielle finale vient ensuite de ton test réel.
 
 ### 3.0 Cadre
 
-- [ ] P0.1 `git init`, `.gitignore` (dl, output-*, images, work, logs), commit initial.
-- [ ] P0.2 Aucune modification pendant une compilation.
-- [ ] P0.3 Revue du plan par `controle-iaos`.
-- [ ] P0.4 `MEMOIRE.md` et `AGENTS.md` tenus à jour.
+- [x] P0.1 Dépôt Git initialisé ; état de départ `903ac09` ; caches et images exclus.
+- [x] P0.2 Aucun build en cours lors du jalon. Maintenir le gel pendant chaque build.
+- [x] P0.3 Revue du plan par `controle-iaos` ; objections intégrées, revue de livraison restante.
+- [x] P0.4 Jalon inscrit dans `MEMOIRE.md` ; règles de `AGENTS.md` conservées.
 
 ### 3.1 Audit (sans compilation ni téléchargement)
 
-- [ ] A1 Chaque commande et menu : réel, partiel ou factice.
-- [ ] A2 Noyau final : SATA/PATA/NVMe/eMMC/USB/UAS, réseau, Wi-Fi, i915,
+- [x] A1 Chaque commande et menu : réel, partiel ou factice.
+- [x] A2 Noyau actuellement construit : SATA/PATA/NVMe/eMMC/USB/UAS, réseau, Wi-Fi, i915,
   amdgpu SI/CIK, thermique, cgroups, swap, zram, watchdog, chemin firmware.
-- [ ] A3 Firmwares : Intel AX200/AX201/AX210/AX211, Realtek rtw88/rtw89/USB,
+- [x] A3 Firmwares : Intel AX200/AX201/AX210/AX211, Realtek rtw88/rtw89/USB,
   MediaTek MT7921/MT7922/MT76, Atheros, Broadcom ; GPU Intel et AMD.
-- [ ] A4 Microcode précoce.
-- [ ] A5 Mesa `hasvk` (Haswell/Ivy Bridge).
-- [ ] A6 Options réelles de llama-server v1.1.1 : cache KV, flash attention,
+- [x] A4 Vérification de l’initramfs actuel : microcode précoce absent.
+- [x] A5 Mesa `hasvk` (Haswell/Ivy Bridge) présent dans les sources, absent de l’artefact.
+- [x] A6 Options du code de llama-server v1.1.1 : cache KV, flash attention,
   ajustement automatique à la mémoire, multi-modèle, interface web, HTTPS,
   déchargement après inactivité.
-- [ ] A7 Paquets Buildroot disponibles : cmake, ninja, meson, pkgconf, pip,
+- [x] A7 Paquets Buildroot disponibles : cmake, ninja, meson, pkgconf, pip,
   nftables, wireless-regdb, kbd, efibootmgr, smartmontools, memtest86+,
   navigateur texte, avahi.
-- [ ] A8 Dépendances de l’hôte documentées (glslc, sgdisk, mtools, pexpect).
-- [ ] A9 `make source` hors ligne : sources manquantes et taille exacte.
-- [ ] A10 Génération d’images sans loop ni sudo (genimage).
+- [x] A8 Dépendances de l’hôte inventoriées (voir l’audit).
+- [x] A9 `make source` avec réseau isolé : 0 octet manquant pour la
+  configuration actuelle. Refaire après ajout des paquets V1.
+- [x] A10 Étude de génération sans loop ni sudo ; prototype et tests restent en I1.
 - Livrable : `docs/audit.md`. **Point de contrôle avec toi.**
 
 ### 3.2 Démarrage et matériel
@@ -151,11 +158,13 @@ Paramètres :
 
 - [ ] E4 Lecture du GGUF : architecture, couches, têtes KV, dimensions,
   contexte d’entraînement, quantification, taille, modèle de conversation.
-- [ ] E5 Estimation mémoire : poids + cache KV + tampons de calcul,
-  affichée avant application ; refus ou avertissement si dépassement.
-- [ ] E6 Contexte : par défaut le plus grand qui tient en mémoire, plafonné
-  au contexte d’entraînement ; extension RoPE/YaRN seulement sur demande,
-  avec avertissement ; contexte par requête simultanée.
+- [ ] E5 Estimation prudente : poids + cache KV de tous les slots + tampons
+  de calcul, avec marge réservée au système et au GPU. Le swap ne compte
+  pas comme RAM ou VRAM garantie ; rejeter les combinaisons incompatibles.
+- [ ] E6 Contexte : valeur par défaut prudente ; distinguer contexte total,
+  budget par requête et limite de génération. Plafonner à la limite du
+  modèle et du serveur ; extension RoPE/YaRN seulement si la version
+  figée le permet effectivement. Afficher la valeur chargée et la valeur demandée.
 - [ ] E7 Cache KV : types K et V (f16, q8_0, q4_0), flash attention,
   cache sur GPU ou RAM, réutilisation entre requêtes, décalage du contexte
   quand il est plein, sauvegarde et restauration des conversations.
@@ -173,7 +182,8 @@ Paramètres :
   - `ai profile` : profil global et profil par modèle ;
   - `ai estimate` : mémoire prévue ; `ai reset` : valeurs par défaut ;
   - application par redémarrage contrôlé du serveur, avec retour arrière
-    si le nouveau réglage échoue.
+    si le nouveau réglage échoue ; journaliser les paramètres effectifs et
+    confirmer par une génération réelle.
 
 Modèles et API :
 
@@ -205,7 +215,9 @@ Modèles et API :
 - [ ] I2 Parcours : langue → clavier → matériel → réseau → disque →
   confirmation → installation → configuration écrite sur la cible.
 - [ ] I3 Protection : support et disques utilisés exclus, OS existant
-  signalé, identité revérifiée, confirmation saisie.
+  signalé, partitions montées, swap et dépendances bloc actifs exclus.
+  Refuser les identités ambiguës ; revérifier juste avant écriture ;
+  confirmation explicite. Diagnostic Live sans rejeu de journal ni swap interne.
 - [ ] I4 Fin : retrait de la clé ; entrée « démarrer le disque installé ».
 - [ ] I5 Réseau : version client/serveur, coupure, serveur Linux et Windows.
 - [ ] I6 Entrée UEFI NVRAM facultative.
@@ -216,7 +228,7 @@ Modèles et API :
 
 Objectif : depuis le menu `os` → Applications, **sans aucune ligne de
 commande**, l’utilisateur choisit une source ; IAOs la télécharge, détecte
-la méthode, compile, installe, crée le lancement et le service, puis
+la méthode, compile, installe, crée le lancement, propose d’activer le service, puis
 affiche le résultat. Corrige B16.
 
 - [ ] C1 Kit de développement fonctionnel : en-têtes et objets glibc,
@@ -227,20 +239,28 @@ affiche le résultat. Corrige B16.
 - [ ] C4 Détection : CMake, Meson, configure, Makefile, Python, Node.
 - [ ] C5 Dépendances manquantes nommées.
 - [ ] C6 Compilation isolée : utilisateur non privilégié, limites, tâches
-  adaptées à la RAM, progression, annulation, journal.
+  adaptées à la RAM, progression, annulation, journal. Sources et
+  dépendances vérifiées selon leur provenance. Construire sans réseau après
+  récupération et sans accès à CFG, aux clés ni aux modèles. Aucun
+  script source exécuté avec des droits d’administration.
 - [ ] C7 Installation `/data/apps/NOM/VERSION`, bascule atomique, PATH.
-- [ ] C8 Lancer, service supervisé au démarrage, mettre à jour, revenir,
-  désinstaller.
+- [ ] C8 Lancer, activer explicitement un service supervisé, mettre à jour,
+  revenir, désinstaller. Un échec laisse la version installée intacte.
 - [ ] C9 Recettes vérifiées (D17).
 - [ ] C10 Persistance après mise à jour ; recompilation proposée si besoin.
 - [ ] C11 Avertissement sur l’exécution de code inconnu.
 
 ### 3.8 Mises à jour et récupération
 
-- [ ] U1 Clé publique intégrée, publication signée.
-- [ ] U2 Slot inactif, essai unique, contrôle de santé, retour automatique.
-- [ ] U3 Coupure pendant l’écriture sans perte du slot actif.
-- [ ] U4 Configuration versionnée compatible avec le retour arrière.
+- [ ] U1 Clé publique de confiance intégrée ou provisionnée explicitement ;
+  signature du manifeste et vérification des empreintes de chaque artefact.
+- [ ] U2 Slot inactif, essai unique consommé avant démarrage, retour
+  automatique si l’essai échoue. Confirmation après contrôle du slot et
+  des montages persistants ; un modèle éventuel n’est pas obligatoire au boot.
+- [ ] U3 Synchroniser et relire les données du slot avant de programmer
+  l’essai. Tester des coupures pendant la copie et près de l’activation.
+- [ ] U4 Configuration versionnée ; migrations réversibles ou lisibles
+  par le slot stable. Aucune perte du slot stable en cas d’échec.
 - [ ] U5 Mise à jour depuis USB ou HTTPS.
 - [ ] U6 Réinitialisation, sauvegarde et restauration de la configuration.
 - [ ] U7 `os report` : rapport de support sans secret.
@@ -280,7 +300,7 @@ affiche le résultat. Corrige B16.
 |---|---|
 | T1–T2 | Démarrage Live BIOS et UEFI |
 | T3–T5 | Refus 1 cœur, < 4 Gio, disque trop petit ; acceptation 4 Gio |
-| T6–T8 | Installation Live : virtio, SATA, NVMe, USB ; BIOS et UEFI |
+| T6–T8 | Installation Live : virtio, SATA, NVMe, USB ; BIOS/UEFI. Vérifier l’absence d’écriture sur support cloné ambigu, disque utilisé, swap actif sur cible, identité changée ou annulation. |
 | T9–T10 | Installation réseau : serveur absent, mauvaise version, coupure |
 | T11–T12 | Redémarrage sans clé ; configuration initiale appliquée |
 | T13–T15 | Swap 16 Gio, modification, saturation sans perte SSH ni boucle |
@@ -289,12 +309,12 @@ affiche le résultat. Corrige B16.
 | T18 | API locale, LAN 401/200, `/v1/chat/completions`, interface web |
 | T19–T22 | SSH, IP fixe, DHCP, pare-feu, Wi-Fi simulé |
 | T23–T24 | Sans GPU → CPU ; plantage → relances bornées |
-| T25 | Mise à jour signée, refus, essai, retour, coupure |
+| T25 | Mise à jour signée, mauvaise clé, artefact altéré, essai, retour, coupures pendant la copie et près de l’activation |
 | T26 | Coupures pendant téléchargement et configuration |
 | T27–T30 | Mode sans échec, menu et aide, rapport, réinitialisation |
-| T31–T34 | Compilation native ; applications Git, archive, USB ; service ; persistance |
+| T31–T34 | Compiler, lier et exécuter en natif ; installation par menu Git, archive et USB ; échec laissant l’ancienne version active ; accès aux secrets et élévation refusés ; activation du service et persistance |
 | T35 | Contexte : estimation, maximum du modèle, refus d’un contexte trop grand |
-| T36 | Cache KV f16, q8_0, q4_0 avec flash attention : génération et mémoire |
+| T36 | Cache KV f16, q8_0, q4_0 : génération et mémoire pour chaque combinaison prise en charge, et refus explicite des autres |
 | T37 | Requêtes simultanées et file d’attente |
 | T38 | Réglage refusé par le serveur → ancien réglage rétabli |
 | T39 | Passerelle Ollama, HTTPS, plusieurs clés |
@@ -336,8 +356,9 @@ disques 4Kn, RPC multi-PC. Abandonnés : Secure Boot, double démarrage.
    développement, mises à jour, interface. Tests sur l’hôte quand possible.
 3. Gel → sources manquantes → **GO téléchargement**.
 4. Compilation → contrôle du contenu → images.
-5. QEMU → matériel ici → **point de contrôle avant compilation finale**.
-6. Compilation de certification → QEMU complet → livraison → **ton test**.
+5. QEMU de mise au point → **point de contrôle avant compilation finale**.
+6. Deux builds de certification → comparaison → QEMU complet et test
+   Intel sur l’artefact final identifié → livraison → **ton test**.
 
 ## Règles
 

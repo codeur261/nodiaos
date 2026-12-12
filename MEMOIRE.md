@@ -92,3 +92,21 @@
   stdio.h, ni crt1.o, ni libc.so, ni cmake/pkg-config/pip. Compilation
   native jamais testée et non fonctionnelle. Installateur de sources absent.
   Ajouté au plan : B16, D15–D17, phase 6 bis (C1–C12), tests T31–T34.
+
+### 12 décembre — GO, cadre et audit
+
+- GO reçu. Dépôt Git initialisé sur `main`, état de départ `903ac09`.
+  Caches, sorties, journaux et images ignorés ; aucun push.
+- `docs/audit.md` : inventaire A1–A10. Rectification SDK : les en-têtes,
+  objets de démarrage et `libc.so` sont dans `/opt/aios-sdk/sysroot` de
+  l’ancien SquashFS ; compilation native non démontrée, installateur de
+  sources absent. KV et contexte par modèle à implémenter.
+- `make source` dans un namespace sans réseau, avec répertoire de travail
+  neuf : code 0, cache complet pour la configuration Vulkan actuelle
+  (`logs/audit-source.log`). Nouveaux paquets du plan non inclus.
+- `make check-rootfs` sur l’ancien SquashFS : rejet attendu du backend
+  Vulkan absent, code 2. Ni build, ni nouvelles images, ni nouveau QEMU.
+- Revue du plan par `controle-iaos` : objections sur traçabilité et deux
+  builds, protections des disques, A/B, estimation KV et isolation des
+  builds tiers intégrées à `PLAN.md`. Validation technique encore ouverte.
+- Point de contrôle utilisateur prévu par le plan à la fin de l’audit.
