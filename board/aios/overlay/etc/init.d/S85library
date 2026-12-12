@@ -1,0 +1,6 @@
+#!/bin/sh
+case "$1" in
+    start)
+        [ ! -e /run/aios-live ] || exit 0
+        [ ! -f /cfg/aios/library.json ] || /usr/bin/model disk boot ;;
+esac

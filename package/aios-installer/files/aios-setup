@@ -77,6 +77,7 @@ ai_menu() {
 		list "$(text 'Installed models' 'Modèles installés')" \
 		pull "$(text 'Download from catalog' 'Télécharger depuis le catalogue')" \
 		import "$(text 'Import a GGUF file' 'Importer un fichier GGUF')" \
+		disk "$(text 'Second model disk (read-only)' 'Second disque de modèles (lecture seule)')" \
 		use "$(text 'Select a model' 'Choisir le modèle actif')" \
 		config "$(text 'View settings' 'Voir les réglages')" \
 		set "$(text 'Change settings' 'Modifier les réglages')" \
@@ -86,6 +87,11 @@ ai_menu() {
 		chat "$(text 'Direct chat' 'Discussion directe')" \
 		logs "$(text 'Logs' 'Journal')"); do
 		case "$action" in
+			disk)
+				report "$(text 'Disks' 'Disques')" disk_report
+				arg=$(dialog --stdout --inputbox "$(text 'ext4 partition with GGUF files at its root, or off' \
+					'Partition ext4 avec GGUF à la racine, ou off')" 10 68) || continue
+				[ -n "$arg" ] && console_run model "--$lang" disk "$arg" ;;
 			pull|import|use)
 				case "$action" in
 					pull) report Catalogue model "--$lang" search ;;
@@ -112,13 +118,17 @@ swap_menu() {
 	if [ "$action" = reset ]; then
 		size=16
 		tuning=60
+		zram=off
 	else
 		size=$(dialog --stdout --inputbox "$(text 'Size in GiB (1–256)' 'Taille en Gio (1–256)')" 9 64) || return
 		tuning=$(dialog --stdout --inputbox "$(text 'Swappiness 1–200. Higher favors swap. Default: 60.' \
 			'Swappiness 1–200. Plus élevé = swap favorisé. Défaut : 60.')" 10 68) || return
+		zram=$(dialog --stdout --menu "$(text 'Compressed RAM, in addition to disk swap' \
+			'Mémoire compressée, en complément du swap disque')" 12 68 2 \
+			off "$(text 'Off (default)' 'Désactivée (défaut)')" on "zram (max 2 GiB)") || return
 	fi
-	dialog --yesno "$(text 'Apply at next boot?' 'Appliquer au prochain démarrage ?') $size GiB / $tuning" 9 68 || return
-	console_run ram "--$lang" swap "$size" "$tuning"
+	dialog --yesno "$(text 'Apply at next boot?' 'Appliquer au prochain démarrage ?') $size GiB / $tuning / zram $zram" 9 68 || return
+	console_run ram "--$lang" swap "$size" "$tuning" "$zram"
 }
 
 while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \

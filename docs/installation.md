@@ -44,8 +44,8 @@ entier. Secure Boot désactivé, BIOS ou UEFI x86-64.
 Le serveur et le client sont deux machines distinctes ; pour installer sur
 le PC qui héberge le serveur, utiliser la clé autonome ou un second serveur.
 Le mini-support n’est pas un démarrage PXE et ne configure pas le Wi-Fi.
-Limites : 2 cœurs, 4 Gio de RAM minimum, cible ≥ 20 Gio à secteurs logiques de
-512 octets, sans montage, swap actif ni dépendance au système démarré.
+Limites : 2 cœurs, 4 Gio de RAM minimum, cible ≥ 24 Gio à secteurs logiques de
+512 octets, sans montage, swap actif sur la cible ni dépendance au système démarré.
 Le système installé réserve 16 Gio dans `/data/.aios-swap` et active le
 swap à chaque démarrage, même sans modèle. Vérifier avec `cat /proc/swaps`.
 Prévoir de la place supplémentaire pour les modèles. En Live, aucun swap
@@ -55,4 +55,25 @@ Dans `os` → **Mémoire et swap**, consulter le swap actif, modifier sa taille
 (1 à 256 Gio selon l’espace libre) et la préférence Linux `swappiness`
 (1 à 200), ou restaurer les valeurs 16 Gio / 60. Application au prochain
 démarrage. En console : `ram swap` pour consulter, `ram swap 8 40` pour
-enregistrer 8 Gio et une préférence de 40. Le swap reste activé.
+enregistrer 8 Gio et une préférence de 40. Le swap reste activé. Pendant
+le changement, il faut assez d’espace libre pour le nouveau fichier entier
+plus 512 Mio de réserve. Le fichier existant est conservé jusqu’à ce que
+son remplaçant soit formaté, synchronisé et vérifié.
+`ram swap 16 60 on` ajoute zram au prochain démarrage : taille logique
+limitée au quart de la RAM, au plus 2 Gio, stockage comprimé plafonné à la
+moitié de cette taille. `ram swap 16 60 off` revient aux valeurs par défaut.
+zram a priorité sur DATA et reste désactivé si zswap est actif.
+
+### Bibliothèque sur un second disque
+
+Sur le système installé, ouvrir `os` → **IA, modèles et API** → **Second
+disque de modèles**. Sélectionner une partition ext4 indépendante non
+montée dont la racine contient des `.gguf` lisibles. Confirmer son identité.
+Le montage est en lecture seule sans rejeu de journal ; IAOs mémorise UUID
+et PARTUUID. Choisir ensuite le modèle sous son nom `disk:mon.gguf`.
+Il n'est pas copié sur DATA. Le disque est requis pour ce modèle au prochain
+démarrage. Pour le retirer, arrêter l'IA puis saisir `off` dans le même
+dialogue. Les fichiers du disque sont conservés.
+
+En console : `model disk /dev/...`, `model list`, `model use disk:mon.gguf` ;
+puis `ai stop` et `model disk off` avant de débrancher le disque.

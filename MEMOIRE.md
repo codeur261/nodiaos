@@ -110,3 +110,42 @@
   builds, protections des disques, A/B, estimation KV et isolation des
   builds tiers intégrées à `PLAN.md`. Validation technique encore ouverte.
 - Point de contrôle utilisateur prévu par le plan à la fin de l’audit.
+
+### Reprise — mémoire M1 à M8
+
+- `TODO.md` suit le plan et les preuves. Jalon de développement uniquement.
+- `tests/memory-qemu.py` : sortie 0, trois démarrages directs TCG, 2 vCPU,
+  4096 Mio ; noyau et SquashFS existants, initramfs de test temporaire,
+  aucune compilation, aucun téléchargement. Journaux `logs/memory-result.log`
+  et `logs/memory-qemu.log`. Les premiers essais ont révélé la commande
+  `stat` absente, un problème de propriétaire de clé dans la fixture et
+  le comptage des tâches d’un même groupe OOM ; tests corrigés.
+- Swap 16 Gio → 2 Gio / 35 + zram, Live sans swap, filtrage des cibles,
+  dépassement mémoire simulé sous cgroup et reconnexion SSH. Bibliothèque
+  ext4 secondaire en lecture seule et `mmap` CPU confirmé via `/proc` ;
+  génération de huit tokens avec un GGUF synthétique non entraîné du test.
+  Ce test ne mesure pas la qualité du modèle ni le comportement Vulkan.
+
+### Après coupure de courant — reprise 3.3
+
+- `git fsck --full`, `git diff --check` réussis. `disk_swap.py` partiellement
+  écrit : ancienne version et fin du remplacement mélangées, syntaxe invalide
+  à la ligne 102. Reconstruction du bloc, contrôle de syntaxe shell/Python/JSON
+  et contrôle des fichiers source. SHA256 des trois artefacts identiques à
+  l’audit ; 114 archives revérifiées (128 couples fichier/empreinte).
+- GPT des deux anciennes VM contrôlées, `fsck.fat -n` et `e2fsck -fn` sur
+  copies des dix partitions FAT/ext4 : tous les codes 0, voir
+  `logs/post-outage-vms.log`. Aucun fsck du disque physique monté.
+  Hôte : dnsmasq en conflit sur le port 53, casper-md5check sans fichier de
+  contrôle ; pas d’intervention sur ces services.
+- Objections GPT-6.1 : ancien swap à préserver, identité du second disque
+  à vérifier au montage, OOM à tester sur le moteur lui-même. Corrections :
+  nouveau swap séparé et vérifié avant remplacement, contrôle UUID/numéro
+  de périphérique/diskseq avant et après montage en lecture seule.
+- `python3 tests/memory-qemu.py` code 0 après correction de la navigation
+  VT100 du test. Échec d’allocation, échec de `mkswap`, substitution du
+  périphérique et arrêt brutal de la VM pendant la préparation du swap :
+  refus ou restauration attendus. Menu FR → 2 Gio / 35 / zram actif après
+  redémarrage. OOM forcé du serveur réel (limites de test, pas un test de
+  charge représentatif) : la même session SSH a répondu après le kill.
+  Journaux `logs/memory-{result,qemu}.log`. Aucun test sur matériel physique.

@@ -1,8 +1,8 @@
 # IAOs V1 — Plan complet de finalisation et de déploiement
 
-Statut : **GO reçu ; cadre et audit initial terminés**. Voir
-[`docs/audit.md`](docs/audit.md) au point de contrôle avant l’implémentation.
-Aucune compilation lancée à ce jalon.
+Statut : **reprise après l’audit ; phase 3.3**. [Tableau de suivi](TODO.md) ·
+[Audit initial](docs/audit.md). Les tests de développement ne remplacent pas
+la certification de la section 4.
 
 ## 0. Définition de « terminé »
 

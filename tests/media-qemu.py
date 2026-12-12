@@ -69,4 +69,5 @@ with tempfile.TemporaryDirectory(dir="work") as folder:
             cmd("update status", "slot=A stable=A")
             cmd("doctor", "[OK] /data")
             cmd("cat /proc/swaps", "/data/.aios-swap")
-            cmd("stat -c '%s %a' /data/.aios-swap", "17179869184 600")
+            cmd('python3 -I -c \'import os;s=os.stat("/data/.aios-swap");print(s.st_size,oct(s.st_mode&511))\'',
+                "17179869184 0o600")

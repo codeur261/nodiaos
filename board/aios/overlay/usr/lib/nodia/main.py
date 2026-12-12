@@ -69,7 +69,7 @@ if __name__ == "__main__":
             RUN.mkdir(mode=0o755, exist_ok=True)
             if any(a in ("start", "stop", "restart", "boot", "set", "pull", "import",
                          "use", "rm", "remove", "apply", "install", "run", "chat", "ask",
-                         "bench", "confirm", "rollback", "install-os", "lan", "local") for a in sys.argv[1:]):
+                         "bench", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap") for a in sys.argv[1:]):
                 lock = (RUN / "control.lock").open("a")
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         dispatch(sys.argv[1], sys.argv[2:])

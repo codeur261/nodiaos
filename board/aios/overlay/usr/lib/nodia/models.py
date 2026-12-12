@@ -5,6 +5,7 @@ import os
 import shutil
 import struct
 import tempfile
+import library
 from pathlib import Path
 from common import CURRENT, DATA, MODELS, confirm, memory, mounted, require, root, run, tr
 
@@ -82,6 +83,8 @@ def pull(key):
 
 
 def manage(action, args):
+    if action == 'disk':
+        return library.manage(args)
     if action in ("search", "recommend"):
         term = " ".join(args).lower()
         if action == "recommend":
@@ -94,6 +97,8 @@ def manage(action, args):
         return
     mounted(DATA)
     if action == "list":
+        for p in library.files():
+            print('*' if CURRENT.resolve() == p else ' ', library.PREFIX + p.name, p.stat().st_size)
         for p in sorted(MODELS.glob("*.gguf")):
             if p != CURRENT and p.is_file() and not p.is_symlink():
                 print("*" if CURRENT.resolve() == p else " ", p.name, p.stat().st_size)
@@ -108,7 +113,7 @@ def manage(action, args):
         print(json.dumps(CATALOG[name], indent=2))
         return
     if action in ("info", "verify"):
-        p = path_for(name)
+        p = library.find(name) if name.startswith(library.PREFIX) else path_for(name)
         item = next((i for i in CATALOG.values() if i["file"] == p.name), None)
         check(p, item)
         print(p.name, p.stat().st_size, "SHA256 OK" if item else "GGUF header OK")
@@ -129,7 +134,9 @@ def manage(action, args):
             os.link(staged, dest)
         print("model use", json.dumps(dest.name, ensure_ascii=False))
         return
-    dest = path_for(name)
+    external = name.startswith(library.PREFIX)
+    require(not external or action == 'use', 'Disque en lecture seule', 'Read-only disk')
+    dest = library.find(name) if external else path_for(name)
     if action in ("rm", "remove"):
         require(dest != CURRENT.resolve(), "Modèle actif.", "Active model.")
         confirm(tr("Supprimer ", "Delete ") + dest.name + " ?")
@@ -140,7 +147,7 @@ def manage(action, args):
                 "Déplacez d'abord current.gguf.", "Move current.gguf first.")
         with tempfile.TemporaryDirectory(dir=MODELS) as tmp:
             link = Path(tmp) / "link"
-            link.symlink_to(dest.name)
+            link.symlink_to(dest if external else dest.name)
             link.replace(CURRENT)
         print("GGUF :", dest.name)
     else:

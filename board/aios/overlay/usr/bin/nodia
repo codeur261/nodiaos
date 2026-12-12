@@ -90,6 +90,8 @@ Example: help --fr model    •    Tab completes command names.'
 Catalogue hors ligne : model search | model info tiny | model pull tiny
 Utiliser le modèle de test : model use tiny ; api test "Once"
 Contrôle : model verify tiny      Suppression : model rm tiny
+Second disque ext4 : model disk /dev/... ; model use disk:mon.gguf
+Déconnecter : ai stop ; model disk off (aucun fichier effacé)
 Import depuis un disque :
   1. model import /chemin/mon.gguf   Copier un fichier déjà accessible
   2. model list                      Voir les fichiers disponibles
@@ -102,6 +104,8 @@ Le contrôle de format ne garantit pas la compatibilité du modèle.' \
 Offline catalog: model search | model info tiny | model pull tiny
 Try the test model: model use tiny ; api test "Once"
 Check: model verify tiny          Remove: model rm tiny
+Second ext4 disk: model disk /dev/... ; model use disk:my.gguf
+Disconnect: ai stop ; model disk off (no files deleted)
 Import from disk:
   1. model import /path/my.gguf       Copy an accessible file
   2. model list                      List available files

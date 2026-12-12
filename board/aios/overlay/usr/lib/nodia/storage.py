@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import struct
 import subprocess
 import tempfile
@@ -133,24 +134,46 @@ def capacity():
     return total if total and memory() >= total * .85 else memory()
 
 
-def eligible(disk, live):
+def swap_devices():
+    """Resolve swap files and partitions to their backing block device IDs.
+
+    Stacked devices are already excluded through holders below. Never guess
+    which disk holds an inaccessible file or an unresolvable filesystem.
+    """
+    ids = set()
+    for row in Path('/proc/swaps').read_text().splitlines()[1:]:
+        name = row.split()[0]
+        for escape, char in ((r'\040', ' '), (r'\011', '\t'), (r'\012', '\n'), (r'\134', '\\')):
+            name = name.replace(escape, char)
+        info = os.stat(name)
+        dev = info.st_rdev if stat.S_ISBLK(info.st_mode) else info.st_dev
+        number = f"{os.major(dev)}:{os.minor(dev)}"
+        require((Path('/sys/dev/block') / number).exists(),
+                "Support du swap inconnu", "Unknown swap backing device")
+        ids.add(number)
+    return ids
+
+
+def eligible(disk, live, swaps):
     if disk["type"] != "disk" or disk["ro"] or disk["path"] == live["path"]:
         return False
     node = Path("/sys/class/block") / disk["name"]
+    if not (node / "device").exists():
+        return False
     if not (node / "diskseq").exists() or (node / "queue/logical_block_size").read_text().strip() != "512":
         return False
     for dev in [disk] + disk.get("children", []):
+        if dev["maj:min"] in swaps:
+            return False
         if any(dev["mountpoints"] or []) or dev.get("children") or dev["type"] not in ("disk", "part"):
             return False
         if any((Path("/sys/class/block") / dev["name"] / "holders").iterdir()):
             return False
-    return disk["size"] >= (SWAP_MIB + 4096) * MIB
+    return disk["size"] >= 24 * 1024**3
 
 
 def candidates():
-    # Fail closed for swap files and complex device stacks, not just swap partitions.
-    require(not Path("/proc/swaps").read_text().splitlines()[1:],
-            "Swap actif : installation bloquée.", "Active swap: installation blocked.")
+    swaps = swap_devices()
     if LIVE:
         mounted(SLOT)
         dev = SLOT.stat().st_dev
@@ -160,7 +183,7 @@ def candidates():
         live = matches[0]
     else:
         _, live, _ = running()
-    return {d["path"]: d for d in disks() if eligible(d, live)}
+    return {d["path"]: d for d in disks() if eligible(d, live, swaps)}
 
 
 def install(target, remote=None):
@@ -171,7 +194,7 @@ def install(target, remote=None):
     ram = capacity() or memory()
     print(f"{len(cores)} cores | {ram} MiB | x86_64", flush=True)
     if target in ("", "list"):
-        print(tr("Disques disponibles :", "Available disks:"))
+        print(tr("Disques disponibles : 24 Gio minimum, swap 16 Gio", "Available disks: 24 GiB minimum, swap 16 GiB"))
         for item in devices.values():
             print(item["path"], item["model"], item["serial"], item["size"], "B")
         if not devices:

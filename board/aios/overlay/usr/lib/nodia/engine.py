@@ -98,7 +98,8 @@ def prepare(limit):
         run("mount", "-t", "cgroup2", "none", CG)
     (CG / "cgroup.subtree_control").write_text("+memory")
     GROUP.mkdir(exist_ok=True)
-    (GROUP / "memory.max").write_text(str(limit * 1024**2))
+    (GROUP / "memory.max").write_text(str(limit * MIB))
+    (GROUP / "memory.high").write_text(str(limit * MIB * 9 // 10))
     swap_limit = GROUP / "memory.swap.max"
     swap = (DATA / NAME).stat().st_size // MIB if swap_active() else 0
     if swap_limit.exists():
