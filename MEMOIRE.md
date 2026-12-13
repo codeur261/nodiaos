@@ -435,3 +435,31 @@
   et recherche les anciens appels au démarrage. Trois SquashFS négatifs
   refusés : S89gateway, appel indirect dans S80old, module adapter.py
   inattendu. L’inspection de l’image finale reste à faire.
+- `--api` après retrait : trois boots de développement, code 0,
+  `logs/api-qemu.log` SHA256 `77f95887e50f2393b483c73cdfd4693ba640aa7e21397369c455aefb631de995`.
+  HTTPS, chat et rotation des clés vérifiés sur la fixture.
+- Clarification H10/I2 : écran et clavier pour l’installation, console
+  disponible ensuite, exploitation sans périphériques facultative après
+  vérification SSH. Modification documentaire uniquement.
+
+### N6a — paquet sudo cible
+
+- Deux échecs d’extraction dans l’espace utilisateur isolé (UID archive
+  non représentable), puis `TAR='tar --no-same-owner'` et `sudo-patch`
+  réussis. Paquet sudo 1.9.17p2 compilé hors ligne avec la toolchain et
+  les dépendances existantes de `output-cpu/host`, installation isolée dans
+  `work/go-full.mWs9hY/target`. `logs/sudo-target.log` code 0, binaire
+  `usr/bin/sudo` SHA256 `7036c2f9470b3d41871b884fee6a90b237ce21e542b06c5406faa645838fc881`.
+  Le RUNPATH avant finalisation Buildroot contient des chemins de build :
+  vérifier leur retrait dans l’image finale et la résolution de libsudo_util.
+- `QA_SUDO_TARGET="$(cat logs/go-full-dir)/target" python3 tests/memory-qemu.py --access`.
+  Premiers échecs du banc : `sudo -l -U` général renvoie 0 même pour un
+  refus explicite, synchronisation du terminal, invite `Password:`, `stat`
+  absent. Après correction et contre-revue, code 0 sur trois boots.
+  `logs/access-qemu.log` SHA256
+  `bb8b4597a19f278a9e300c9310b250c5cdb2e4010b0187471528277b54791941`.
+  Empreintes sudo et greffon comparées en VM, modes root:root 4755/0440,
+  refus de politique pour aios (compte maintenu verrouillé, aucun essai
+  authentifié comme aios), refus du mauvais mot de passe admin, UID 0,
+  sudo -n refusé ensuite, deux parcours SSH du menu et retour à admin.
+  Ancien SquashFS recomposé avec sudo ; à refaire sur l’image finale.

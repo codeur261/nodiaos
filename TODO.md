@@ -6,6 +6,9 @@ Une case de développement cochée ne suffit pas.
 
 **Machine dédiée, sans dual boot.** IAOs occupe tout le disque sélectionné
 après confirmation et doit démarrer seul, sans clé USB ni système hôte.
+Les deux installateurs nécessitent un écran et un clavier. La console locale
+reste disponible après installation. On peut débrancher l’écran et le clavier
+une fois le réseau configuré et l’accès SSH vérifié.
 
 **Moteur unique :** llama.cpp, API compatible OpenAI de `llama-server`
 et interface web. Aucun autre service d’inférence requis.
@@ -65,7 +68,8 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 
 - [x] QEMU de développement : import de clé et mot de passe masqué dans le menu FR ; vérification yescrypt avec libcrypt après redémarrage ; refus SSH de root, aios, ancienne clé et accès sans clé.
 - [x] Menu EN : blocage des nouvelles connexions, maintien de la session existante et désactivation persistante. Refus du changement de mot de passe sur pseudo-terminal root.
-- [ ] N6a : sudo réel à compiler puis tester, dont refus, absence de cache, menu élevé par SSH. Étendre les essais aux coupures et aux erreurs de restauration.
+- [x] N6a développement : sudo cible, mauvais mot de passe refusé, élévation sans cache, `sudo os` et parcours interactif par SSH, retour à `admin`. Politique refusant `aios` vérifiée.
+- [ ] N6a : répéter sur l’image finale, étendre aux coupures et aux erreurs de restauration.
 - [x] Développement : menu réseau FR, IP fixe avec DNS et route, nom d’hôte persistants puis retour au DHCP et SSH. Essai `--network` en réseau isolé.
 - [x] wpa_supplicant 2.12 recompilé avec EAP et WPA3. Lecture des profils ouvert caché, personnel SAE/WPA2, PEAP, TTLS, TLS par le binaire cible en VM, sans radio.
 - [x] Restauration de l’IP fixe héritée après erreur de route ; secours DHCP si JSON invalide et réenregistrement depuis la console.

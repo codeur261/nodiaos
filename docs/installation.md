@@ -1,5 +1,11 @@
 # Installation IAOs sur un autre PC
 
+Branchez un **écran et un clavier** pour installer IAOs avec l’un ou
+l’autre support USB. Après l’installation, ils restent utilisables pour
+administrer la machine. Pour faire fonctionner le serveur sans écran ni
+clavier, configurez d’abord le réseau et vérifiez l’accès administrateur
+depuis un second PC, y compris après redémarrage.
+
 ## Administration du système installé
 
 La console physique donne accès à `root`. À distance, ouvrir **os →

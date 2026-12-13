@@ -133,7 +133,7 @@ Pour l’état actuel, voir [TODO.md](TODO.md) et les preuves dans [MEMOIRE.md](
 - [ ] H7 Bouton power = arrêt propre ; capot sans veille ; batterie.
 - [ ] H8 Horloge : RTC, chrony, alerte TLS si date fausse, `os time`.
 - [ ] H9 SSD : `noatime`, TRIM périodique.
-- [ ] H10 Fonctionnement sans écran ni clavier ; redémarrage après panique ; watchdog matériel.
+- [ ] H10 Après installation et configuration, fonctionnement facultatif sans écran ni clavier, avec accès SSH vérifié. Console locale toujours disponible. Redémarrage après panique ; watchdog matériel.
 - [ ] H11 État des disques (SMART) et alerte sur disque défaillant.
 - [ ] H12 Températures, limitation thermique visible, threads réductibles.
 - [ ] H13 Test mémoire au menu de démarrage selon D21.
@@ -224,7 +224,7 @@ de l’image restent ouvertes.
 ### 3.6 Installation et déploiement
 
 - [ ] I1 Images sans loop ni sudo.
-- [ ] I2 Parcours : langue → clavier → matériel → réseau → disque →
+- [ ] I2 Installation interactive avec écran et clavier pour les deux supports USB : langue → clavier → matériel → réseau → disque →
   confirmation → installation → configuration écrite sur la cible.
 - [ ] I3 Protection : support et disques utilisés exclus, OS existant
   signalé, partitions montées, swap et dépendances bloc actifs exclus.

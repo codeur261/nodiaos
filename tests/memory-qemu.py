@@ -28,6 +28,7 @@ PORT = 2287
 PROFILES = sys.argv[1:] == ['--profiles']
 VK_PLUGIN = os.getenv('QA_VK_PLUGIN') if PROFILES else None
 ACCESS = sys.argv[1:] == ['--access']
+SUDO_TARGET = os.getenv('QA_SUDO_TARGET') if ACCESS else None
 NETWORK = sys.argv[1:] == ['--network']
 API = sys.argv[1:] == ['--api']
 SDK = sys.argv[1:] == ['--sdk']
@@ -149,6 +150,53 @@ def ssh_args(root):
     return ['-oBatchMode=yes', '-oIdentitiesOnly=yes', '-oConnectTimeout=10',
                  '-oStrictHostKeyChecking=accept-new', '-oUserKnownHostsFile=' + str(root / 'hosts'),
                  '-i', str(root / 'id'), '-p', str(PORT), 'admin@127.0.0.1']
+
+
+def sudo_checks(root, password, log):
+    remote = pexpect.spawn('ssh', ['-tt', *ssh_args(root), 'TERM=vt100 sh -i'],
+                           timeout=45, echo=False)
+    try:
+        remote.sendline(b"sudo -p 'QA-%p: ' id -u")
+        remote.expect_exact(b'QA-admin: ')
+        remote.sendline(secrets.token_hex(14).encode())
+        remote.expect_exact(b'QA-admin: ')
+        log.write(b'SUDO_QA: wrong password prompted again\n')
+        remote.sendline(password)
+        remote.expect(rb'\r?\n0\r?\n')
+        assert password not in remote.before
+        remote.sendline(b"sudo -n id -u; echo NO_CACHE=$?")
+        remote.expect_exact(b'NO_CACHE=1')
+        log.write(b'SUDO_QA: authenticated UID=0, subsequent sudo -n exit=1\n')
+        remote.sendline(b"sudo -p 'QA-%p: ' os")
+        remote.expect_exact(b'QA-admin: ')
+        remote.sendline(password)
+        remote.expect_exact(b'Choisissez une rubrique')
+        assert password not in remote.before
+        remote.send(b'\x1b')
+        remote.expect_exact(b'$ ')
+        remote.sendline(b'os')
+        remote.expect_exact(b'Choisissez une rubrique')
+        remote.send(b'++++++\r')
+        remote.expect_exact('Mot de passe réservé'.encode())
+        remote.send(b'++++++++\r')
+        remote.expect_exact([b'Password: ', b'password for admin:'])
+        remote.sendline(password)
+        remote.expect_exact(b'Choisissez une rubrique')
+        assert password not in remote.before
+        remote.send(b'\x1b')
+        remote.expect_exact(b'pour revenir au menu')
+        remote.sendline()
+        remote.expect_exact('Mot de passe réservé'.encode())
+        remote.send(b'\x1b')
+        remote.expect_exact(b'Choisissez une rubrique')
+        remote.send(b'\x1b')
+        remote.expect_exact(b'$ ')
+        remote.sendline(b'id -un')
+        remote.expect(rb'(?m)^admin\r?\n')
+        log.write(b'SUDO_QA: sudo os and interactive elevation opened; returned to admin\n')
+        print('SSH sudo: wrong password rejected, UID 0, no cache, os menu, back to admin', flush=True)
+    finally:
+        remote.close(force=True)
 
 
 def ssh(root):
@@ -452,6 +500,19 @@ def boot(root, table, phase, log, password):
                     assert denied.returncode == 255 and b'Permission denied (publickey)' in denied.stderr, denied.stderr
                 print('root, aios, no key and legacy key refused; admin hash mounted', flush=True)
                 if phase == 'access-reboot':
+                    if SUDO_TARGET:
+                        for file, mode in [('/usr/bin/sudo', '0o4755'), ('/etc/sudoers', '0o440')]:
+                            cmd(f'python3 -I -c \'import os;s=os.stat("{file}");'
+                                'print(s.st_uid,s.st_gid,oct(s.st_mode&4095))\'', '0 0 ' + mode)
+                        for file in ('usr/bin/sudo', 'usr/libexec/sudo/sudoers.so'):
+                            digest = hashlib.sha256((Path(SUDO_TARGET) / file).read_bytes()).hexdigest()
+                            cmd(f'python3 -I -c \'import hashlib;print(hashlib.file_digest('
+                                f'open("/{file}","rb"),"sha256").hexdigest())\'', digest)
+                        cmd('visudo -c', 'parsed OK')
+                        cmd('sudo -l -U aios', 'User aios is not allowed to run sudo')
+                        cmd('sudo -l -U aios /usr/bin/id -u', success=False)
+                        cmd('sudo -u aios sudo -n id -u', success=False)
+                        sudo_checks(root, password, log)
                     cmd('sshctl restart')
                     ssh(root)
                     remote = pexpect.spawn('ssh', ['-T', *ssh_args(root), 'sh'], timeout=30, echo=False)
@@ -701,7 +762,20 @@ name = 'sdk' if SDK else 'api' if API else 'network' if NETWORK else 'access' if
 with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.log', 'wb') as log:
     root = Path(folder).resolve()
     fixture(root)
-    for path in [BASE / 'vmlinuz', BASE / 'rootfs.squashfs', root / 'fixture.gz']:
+    squash = BASE / 'rootfs.squashfs'
+    if SUDO_TARGET:
+        # Preserve ownership and setuid in the disposable guest only.
+        run('fakeroot', 'sh', '-ec', '''
+            unsquashfs -no-progress -processors 2 -d "$1/tree" "$2"
+            cp -a "$3/usr/libexec/sudo" "$1/tree/usr/libexec/"
+            install -m 4755 "$3/usr/bin/sudo" "$1/tree/usr/bin/"
+            install -m 0755 "$3/usr/sbin/visudo" "$1/tree/usr/sbin/"
+            install -m 0644 "$3/etc/sudo.conf" "$1/tree/etc/"
+            install -m 0440 board/aios/overlay/etc/sudoers "$1/tree/etc/"
+            mksquashfs "$1/tree" "$1/rootfs.squashfs" -noappend -no-progress -processors 2 -comp zstd
+        ''', 'sdk', root, squash, SUDO_TARGET)
+        squash = root / 'rootfs.squashfs'
+    for path in [BASE / 'vmlinuz', squash, root / 'fixture.gz']:
         with path.open('rb') as f:
             log.write(f'{path.name} {hashlib.file_digest(f, "sha256").hexdigest()}\n'.encode())
     table = disk(root / 'system', 24, [('BIOS_BOOT', 2), ('ESP', 128), ('SYS_A', 600),
@@ -711,7 +785,7 @@ with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.
     extra = disk(root / 'library', 1, [('LIBRARY', 0)])
     for subdir in ['slot/boot', 'cfg/ssh', 'data', 'models']:
         (root / subdir).mkdir(parents=True)
-    shutil.copyfile(BASE / 'rootfs.squashfs', root / 'slot/boot/rootfs.squashfs')
+    shutil.copyfile(squash, root / 'slot/boot/rootfs.squashfs')
     if VK_PLUGIN:
         plugin = root / 'slot/boot/libggml-vulkan.so'
         shutil.copyfile(VK_PLUGIN, plugin)
