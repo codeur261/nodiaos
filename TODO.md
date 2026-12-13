@@ -15,7 +15,7 @@ Une case de développement cochée n’est pas une certification des images fina
 | 3.7 SDK et installateur automatique de sources | Partiel | C1 testé en développement ; C2–C11 à poursuivre |
 | 3.8 Mise à jour et récupération | À suivre | U1–U8 |
 | 3.9–3.10 Menu, documentation, confidentialité | À suivre | X1–X4, Z1–Z4 |
-| 3.11 Gel et sources | En attente | Chiffrer les ajouts avant le GO téléchargement |
+| 3.11 Gel et sources | Partiel | Sept archives autorisées vérifiées ; `make source` Full hors ligne réussi. Refaire au gel. |
 | Certification et livraison | En attente | Builds propres, comparaison, matrice T1–T40, Intel et contrôle indépendant |
 | Installation physique | En attente | Essais sur PC après validation des supports |
 

@@ -385,3 +385,14 @@
   Deux marqueurs `GATEWAY_SLOTS_OK` : quatre clients lents, cinquième
   refusé, requête authentifiée après libération d’une seule place.
   Après rotation et reboot : nouvelle clé 200, anciennes 401.
+
+### 13 décembre 2026 — téléchargement autorisé
+
+- Sept archives placées dans `dl/` : libmnl, libnftnl, nftables, sudo,
+  Links, tzdata et tzcode. Total vérifié : 14 553 805 octets. Tailles et
+  empreintes Buildroot conformes (5 SHA-256, 2 SHA-512), code 0,
+  `logs/sources-go.log`. `sources.lock` mis à jour.
+- `make source` Full dans un répertoire neuf, réseau isolé par `unshare -Urn` :
+  code 0, 164 contrôles SHA réussis, doublons hôte/cible compris,
+  `logs/go-full-source.log`. Cache complet pour cette configuration ;
+  compilation et certification de l’image restent à faire.
