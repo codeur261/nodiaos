@@ -327,9 +327,6 @@ def wait_ready(proc, use_vk, mode, start_server, port, bind, values, extra):
 
 
 def api(action, args):
-    if action == 'ollama':
-        from gateway import control
-        return control(args)
     if action in ("lan", "local", "key", "keys", "https", "certificate"):
         return sharing.configure(action, args)
     if action in ("start", "stop", "restart"):

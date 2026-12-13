@@ -214,11 +214,8 @@ api_menu() {
 		key "$(text 'Display a secret key' 'Afficher une clé secrète')" \
 		remove "$(text 'Revoke one key' 'Révoquer une clé')" \
 		new "$(text 'Replace all keys' 'Remplacer toutes les clés')" \
-		web "$(text 'Chat: check web address' 'Discussion : vérifier l’adresse web')" \
-		on "$(text 'Enable local Ollama gateway' 'Activer la passerelle Ollama locale')" \
-		off "$(text 'Disable local Ollama gateway' 'Désactiver la passerelle Ollama locale')"); do
+		web "$(text 'Chat: check web address' 'Discussion : vérifier l’adresse web')"); do
 		case "$op" in
-			on|off) console_run api "--$lang" ollama "$op" ;;
 			https)
 				report IPv4 ip -br -4 addr
 				address=$(dialog --stdout --inputbox "$(text 'Server LAN IPv4' 'IPv4 du serveur sur le réseau local')" 9 68) || continue

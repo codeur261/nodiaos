@@ -133,19 +133,4 @@ En partage HTTPS, utiliser `https://ADRESSE_IAOS:8080/v1`, vérifier
 l’empreinte du certificat depuis la console, importer ce certificat sur
 le client et renseigner une clé propre à ce client.
 
-### Applications utilisant le protocole Ollama
-
-Dans `os → IA → Partage API`, activer la passerelle locale. Adresse :
-`http://127.0.0.1:11434`. Pour une application distante, utiliser un
-tunnel SSH sur le port 11434 comme ci-dessus. La passerelle sert uniquement
-le modèle actif du serveur IAOs. Elle ne télécharge pas de modèle.
-Si le partage LAN est actif, le client doit fournir la même authentification
-`Authorization: Bearer …` que pour l’API OpenAI.
-
-Routes prévues : `GET /api/tags`, `GET /api/ps`, `POST /api/generate`
-et `POST /api/chat` (texte, réponse unique ou flux JSON par ligne).
-Le port est réservé tant que la passerelle est activée. Pour le libérer,
-choisir « Désactiver la passerelle Ollama locale » dans le même menu.
-La passerelle accepte quatre connexions simultanées. Si elles sont toutes
-occupées, elle ferme la nouvelle connexion ; réessayer après la fin d’une
-requête. Le parallélisme du moteur se règle séparément dans le menu IA.
+Le parallélisme des requêtes se règle dans le menu IA de `os`.

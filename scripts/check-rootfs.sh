@@ -2,17 +2,36 @@
 set -eu
 out=$1
 test -s "$out/.config"
+image="$out/images/aios/rootfs.squashfs"
+files=$(unsquashfs -l "$image")
 if grep -qx 'BR2_PACKAGE_LLAMACPP_VULKAN=y' "$out/.config"; then
-    files=$(unsquashfs -l "$out/images/aios/rootfs.squashfs")
     for lib in ggml-vulkan vulkan_intel vulkan_radeon vulkan; do
         printf '%s\n' "$files" | grep -Eq "^squashfs-root/usr/(bin|lib)/lib${lib}\\.so(\\.[0-9]+)*$" ||
             { echo "Assemblage bloqué : lib${lib} absente du SquashFS" >&2; exit 1; }
     done
 fi
-image="$out/images/aios/rootfs.squashfs"
 fail() { echo "Assemblage bloqué : $1" >&2; exit 1; }
+if printf '%s\n' "$files" | grep -Eiq '/(S[0-9]+gateway|ollama|gateway\.pyc?|gateway\.cpython-[^/]+\.pyc)$'; then
+    fail "ancienne passerelle ou moteur supplémentaire présent"
+fi
+while IFS= read -r entry; do
+    path=${entry#squashfs-root/}
+    case "$path" in
+        usr/lib/nodia/*.py)
+            test -f "board/aios/overlay/$path" || fail "module IAOs inattendu : $path"
+            unsquashfs -cat "$image" "$path" | cmp - "board/aios/overlay/$path" ||
+                fail "module IAOs différent : $path" ;;
+        etc/init.d/S*|etc/inittab|etc/init.d/rcS)
+            script=$(unsquashfs -cat "$image" "$path") || fail "lecture impossible : $path"
+            if printf '%s\n' "$script" | grep -Eiq 'ollama|gateway\.py|11434'; then
+                fail "référence à une ancienne passerelle : $path"
+            fi ;;
+    esac
+done <<EOF
+$files
+EOF
 for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/share/zoneinfo/posix/Etc/UTC \
-            usr/lib/nodia/gateway.py etc/init.d/S89gateway opt/aios-sdk/sysroot/usr/lib/libc_nonshared.a \
+            opt/aios-sdk/sysroot/usr/lib/libc_nonshared.a \
             opt/aios-sdk/sysroot/usr/lib/libpthread.a; do
     unsquashfs -l "$image" "$path" | grep -Fxq "squashfs-root/$path" || fail "$path absent"
 done

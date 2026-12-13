@@ -1,22 +1,29 @@
-# IAOs — suivi de la V1
+# IAOs — suivi de la V1.1
 
 Ordre de travail : [PLAN.md](PLAN.md#ordre-dexécution-et-points-de-contrôle).
-Une case de développement cochée n’est pas une certification des images finales.
+La livraison sur Git dépend des tests réussis sur les images finales.
+Une case de développement cochée ne suffit pas.
+
+**Machine dédiée, sans dual boot.** IAOs occupe tout le disque sélectionné
+après confirmation et doit démarrer seul, sans clé USB ni système hôte.
+
+**Moteur unique :** llama.cpp, API compatible OpenAI de `llama-server`
+et interface web. Aucun autre service d’inférence requis.
 
 | Jalon | État | Preuve / critère suivant |
 |---|---|---|
 | 3.0 Cadre | Fait | Git `903ac09` et revue du plan |
 | 3.1 Audit hors ligne | Fait | [Audit](docs/audit.md), `93c85fd` |
 | 3.3 Mémoire et swap | Tests de développement réussis | [Détail ci-dessous](#33--mémoire-et-swap) |
-| 3.4 Moteur IA, KV, contexte, API | En cours | Réglages et KV testés sur CPU ; Vulkan à valider |
-| 3.5 Réseau, Wi-Fi, SSH | Partiel | Administration testée en VM hors sudo ; profils réseau en cours |
+| 3.4 Moteur IA, KV, contexte, API | En cours | CPU et Intel testés en développement ; intégration finale à vérifier |
+| 3.5 Réseau, Wi-Fi, SSH | Partiel | Prochain contrôle : sudo, pare-feu et fuseaux dans IAOs |
 | 3.2 Matériel et démarrage | À suivre | H1–H13 |
 | 3.6 Installation Live et par IP | À suivre | I1–I8 |
 | 3.7 SDK et installateur automatique de sources | Partiel | C1 testé en développement ; C2–C11 à poursuivre |
-| 3.8 Mise à jour et récupération | À suivre | U1–U8 |
+| 3.8 Mise à jour et récupération | Reporté après la V1.1 | U1–U8 hors livraison |
 | 3.9–3.10 Menu, documentation, confidentialité | À suivre | X1–X4, Z1–Z4 |
 | 3.11 Gel et sources | Partiel | Sept archives autorisées vérifiées ; `make source` Full hors ligne réussi. Refaire au gel. |
-| Certification et livraison | En attente | Builds propres, comparaison, matrice T1–T40, Intel et contrôle indépendant |
+| Tests et livraison Git | En attente | Comparaison des builds, T1–T24, T26–T28, T31–T40, Intel et contrôle indépendant |
 | Installation physique | En attente | Essais sur PC après validation des supports |
 
 ## 3.3 — Mémoire et swap
@@ -34,7 +41,7 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] M7 : zram complémentaire actif après demande, priorité 100.
 - [x] M8 : bibliothèque ext4 secondaire remontée en lecture seule ; génération avec un GGUF synthétique avant et après redémarrage, puis démontage. Substitution simulée de la partition pendant le montage refusée.
 - [x] Contre-revue des trois objections : levées sur ces scénarios de développement. Preuve SSH sans écho : shell distant `aios`, PID 289 avant/après, code 0.
-- [ ] Refaire sur les images de certification, dont installation réelle dans QEMU et saturation du moteur lui-même.
+- [ ] Refaire sur les images finales, dont installation réelle dans QEMU et saturation du moteur lui-même.
 
 ## 3.4 — Moteur et paramètres
 
@@ -47,11 +54,11 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] T24 sur CPU : deux relances (3 et 10 s) avec génération après chacune, arrêt au troisième échec et annulation manuelle. Après OOM, maintien du shell SSH admin PID 302, aucune relance.
 - [x] T40 sur CPU : menu Optimiser, mesures llama-bench, profil écrit puis cache réutilisé au lancement.
 - [x] E1 développement : compilation isolée `ggml-vulkan`, résolution dynamique du module dans l’espace utilisateur cible et benchmark CPU sans périphérique de rendu.
-- [ ] E1–E3 : intégrer le backend au SquashFS final, mesurer la comparaison et le repli sur GPU réel. Accès Intel bloqué par les droits du périphérique de rendu.
+- [x] Intel HD 630 physique, noyau hôte : benchmark CPU/Vulkan sur GGUF synthétique avec les bibliothèques IAOs et le module injecté. Deux couches sur deux et cache KV sur GPU.
+- [ ] E1–E3 : intégrer le backend au SquashFS final, vérifier la sélection automatique et le repli avec l’image identifiée.
 - [x] T24 complément : diagnostic du superviseur et récupération après échec de la première relance.
 - [x] E14 partiel : menu HTTPS, contrôle du certificat, deux clés, réponses OpenAI, révocation individuelle puis rotation ; les deux anciennes clés reçoivent 401 après redémarrage.
 - [x] E14 développement : chat web bilingue et endpoint OpenAI testés séparément (Firefox isolé puis moteur QEMU). Exemples dans [installation](docs/installation.md#discussion-et-clients-openai).
-- [x] T39 développement : passerelle locale activée par menu, persistante, désactivable ; tags, ps, génération et chat, flux et réponse unique. Quatre clients lents, cinquième refusé, requête authentifiée après libération d’une place, avant et après redémarrage.
 - [ ] Compléter E4–E16 du [plan](PLAN.md), dont les profils GPU, les modèles multimodaux et les clients externes sur image finale.
 
 ## 3.5 — Accès et réseau
@@ -66,9 +73,21 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] N1 en VM : démarrage câble débranché, rétablissement du lien par QMP, adresse DHCP puis SSH sans intervention dans l’invité.
 - [x] N9 en VM : choix de Paris au menu, refus d’un chemin invalide et persistance après redémarrage avec deux fichiers TZif de test.
 - [ ] N1–N5, N7–N10 : DNS et route DHCP, association et migration Wi-Fi, portail, installation, pare-feu et tzdata cibles, nom local, administration distante.
+- [ ] Essais radio confiés à l’utilisateur : préserver la carte Wi-Fi de l’hôte, utilisée pour Internet.
 
 ## 3.7 — Applications
 
 - [x] C1 développement : menu Applications → Tester C/C++, compilation, liaison et exécution de deux exemples sous `nobody` dans QEMU. Threads, exceptions et bibliothèques OpenSSL/zlib testés séparément sur l’hôte avec le SDK cible isolé.
 - [ ] Refaire sans injection sur l’image finale ; vérifier les autres en-têtes et outils de construction.
 - [ ] C2–C11 : installation automatique de sources, isolation, gestion des versions, services et essais de bout en bout.
+
+## Autres travaux avant livraison, dans l’ordre du plan
+
+- [ ] **3.2 Matériel** : démarrage normal et mode sans échec, microcodes, pilotes, firmwares, clavier, horloge, alimentation, températures et santé des disques.
+- [ ] **3.6 Installation** : finaliser les supports USB autonome et réseau, protéger les disques utilisés, appliquer les réglages à la cible et vérifier le démarrage sans clé en BIOS et UEFI.
+- [ ] **3.7 Applications** : terminer le parcours ci-dessus après les installateurs système.
+- [ ] **3.9–3.10 Interface et sécurité** : vérifier chaque parcours `os`, l’aide hors ligne FR/EN, les guides, les permissions et l’absence de secrets dans l’image.
+- [ ] **3.11 et livraison Git** : figer les sources, comparer deux builds propres, tester les mêmes images, vérifier les empreintes et signatures, documenter les résultats et faire relire les preuves.
+
+Hors livraison V1.1 : point 3.8, certification formelle, dual boot,
+gestion des licences des modèles par IAOs, Ollama et sa passerelle.

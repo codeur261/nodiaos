@@ -1,16 +1,16 @@
-# IAOs V1 — Plan complet de finalisation et de déploiement
+# IAOs V1.1 — Plan de finalisation et de déploiement
 
 Statut : **phase 3.4 — moteur et paramètres**. [Tableau de suivi](TODO.md) ·
-[Audit initial](docs/audit.md). Les tests de développement ne remplacent pas
-la certification de la section 4.
+[Audit initial](docs/audit.md). Livraison sur Git selon les résultats des
+tests de la version livrée, sans certification formelle. Section 3.8 reportée.
 
 ## 0. Définition de « terminé »
 
-La V1 est livrable seulement si, **sur une même version figée** :
+La V1.1 est livrable seulement si, **sur une même version figée** :
 
 1. Live USB, mini-installateur réseau et disque QEMU sont générés sans
    erreur, vérifiés et signés ;
-2. toute la matrice QEMU (section 4) est réussie ; rapports avec empreintes
+2. tous les tests applicables de la section 4 réussissent ; rapports avec empreintes
    des supports, versions et codes de sortie ;
 3. le backend Vulkan de cette même version est testé sur l’Intel de ce PC,
    et le repli CPU est testé. Un test sous chroot ne valide pas le noyau IAOs ;
@@ -18,9 +18,14 @@ La V1 est livrable seulement si, **sur une même version figée** :
 5. documentation FR/EN, `make legal-info` et droits de redistribution sont vérifiés ;
 6. deux builds propres sont comparés, et toute différence est expliquée.
 
-La validation matérielle finale vient ensuite de ton test réel.
+Un test requis échoué ou non exécuté bloque la livraison. Après correction,
+rejouer les tests sur les images retenues. Documenter séparément le matériel
+indisponible (AMD) et tes essais physiques après livraison, dont le Wi-Fi.
 
-## 1. Point de départ réel
+## 1. État historique au début de l’audit du 12 décembre 2026
+
+Ce tableau et les défauts ci-dessous décrivent le dépôt avant les travaux.
+Pour l’état actuel, voir [TODO.md](TODO.md) et les preuves dans [MEMOIRE.md](MEMOIRE.md).
 
 | Élément | État |
 |---|---|
@@ -66,23 +71,23 @@ La validation matérielle finale vient ensuite de ton test réel.
 | D1 | Variantes | Image unique CPU + Vulkan, Vulkan facultatif à l’exécution |
 | D2 | Disque minimal | 24 Gio ou plus selon les artefacts ; réservation de 16 Gio par défaut, sans réduction automatique. Taille modifiable explicitement dans le menu. |
 | D3 | zram | Désactivé par défaut, option du menu |
-| D4 | Validation de mise à jour | Automatique après contrôle de santé, retour sinon |
+| D4 | Validation de mise à jour système | Reportée avec le point 3.8 |
 | D5 | Console locale root sans mot de passe | Conservée, documentée |
 | D6 | Clavier | AZERTY par défaut, choix au premier écran |
 | D7 | Signature | Clé privée hors image chez toi, clé publique intégrée |
 | D8 | Catalogue de modèles | Tiny + LFM, autres petits modèles en option |
-| D9 | Double démarrage | **Décidé : non** |
+| D9 | Machine dédiée | IAOs seul, sans dual boot ni OS hôte. Installation sur tout le disque choisi après confirmation explicite. Aucun autre disque effacé. |
 | D10 | Secure Boot | **Décidé : non**, à désactiver |
 | D11 | Format | `.img`, `.img.xz`, SHA256, signature |
 | D12 | Déploiement en série | V1.1 |
 | D13 | `iaos.local` (mDNS) | V1 si coût faible |
-| D14 | PXE sans clé | V1.1 |
+| D14 | PXE sans clé | Après la V1.1 |
 | D15 | Outils de développement | Dans l’image (taille mesurée à l’audit) |
 | D16 | Systèmes de compilation | Make, CMake, Meson, configure, Python, Node.js |
 | D17 | Recettes vérifiées | Oui : whisper.cpp, piper, llama.cpp récent… |
-| D18 | Applications prévues pour Ollama | Passerelle API Ollama vers llama-server |
+| D18 | Moteur unique | llama.cpp et son serveur natif, API compatible OpenAI et interface web |
 | D19 | API chiffrée (HTTPS) | Option V1, certificat généré sur la machine |
-| D20 | Répartir un modèle sur plusieurs PC (RPC llama.cpp) | V1.1 |
+| D20 | Répartir un modèle sur plusieurs PC (RPC llama.cpp) | Après la V1.1 |
 | D21 | Test mémoire memtest86+ au démarrage | V1 si disponible dans Buildroot |
 | D22 | Wi-Fi | **Décidé : complet**, personnel, entreprise, portail captif |
 | D23 | Administration | Console locale root ; SSH uniquement par clé pour `admin`, mot de passe personnel pour `sudo`. Aucune connexion distante de `root` ou du moteur `aios`. |
@@ -119,7 +124,7 @@ La validation matérielle finale vient ensuite de ton test réel.
 
 ### 3.2 Démarrage et matériel
 
-- [ ] H1 GRUB : slots A/B, mode sans échec (`nomodeset`, IA désactivée), récupération.
+- [ ] H1 GRUB : démarrage normal et mode sans échec (`nomodeset`, IA désactivée). Récupération A/B reportée.
 - [ ] H2 Drapeau boot du MBR protecteur ; UEFI 32 bits si retenu.
 - [ ] H3 Microcode précoce Intel et AMD.
 - [ ] H4 Réglages GPU par identifiant PCI ; NVIDIA → CPU.
@@ -188,9 +193,9 @@ Paramètres :
 
 Modèles et API :
 
-- [ ] E13 Modèles : catalogue, reprise, licence, débit limité, import USB,
+- [ ] E13 Modèles : catalogue, reprise, lien vers les conditions de l’éditeur sans gestion de licence par IAOs, débit limité, import USB,
   multimodal (fichier mmproj), embeddings, modèle trop gros signalé.
-- [ ] E14 API OpenAI, interface web du serveur, passerelle Ollama (D18),
+- [ ] E14 API compatible OpenAI et interface web de llama-server (D18),
   plusieurs clés, HTTPS (D19), exemples curl, Python, Open WebUI.
 - [ ] E15 Statistiques : tokens/s, mémoire KV, requêtes.
 - [ ] E16 Déchargement après inactivité si pris en charge.
@@ -254,10 +259,15 @@ affiche le résultat. Corrige B16.
 - [ ] C8 Lancer, activer explicitement un service supervisé, mettre à jour,
   revenir, désinstaller. Un échec laisse la version installée intacte.
 - [ ] C9 Recettes vérifiées (D17).
-- [ ] C10 Persistance après mise à jour ; recompilation proposée si besoin.
+- [ ] C10 Persistance des applications au redémarrage ; migration après mise à jour système reportée avec 3.8.
 - [ ] C11 Avertissement sur l’exécution de code inconnu.
 
-### 3.8 Mises à jour et récupération
+### 3.8 Mises à jour et récupération — reporté après la V1.1
+
+U1 à U8 sont conservés pour une version ultérieure. Ils ne conditionnent
+pas la livraison. Le partitionnement existant peut conserver ses deux
+slots ; le retour automatique du système n’est pas annoncé comme validé.
+Les mises à jour d’applications de C8 restent dans la V1.1.
 
 - [ ] U1 Clé publique de confiance intégrée ou provisionnée explicitement ;
   signature du manifeste et vérification des empreintes de chaque artefact.
@@ -277,7 +287,7 @@ affiche le résultat. Corrige B16.
 
 - [ ] X1 Menu `os` complet : IA et paramètres, modèles, applications,
   réseau, Wi-Fi, SSH, API, mémoire et swap, matériel, disques, services,
-  mises à jour, langue, clavier, fuseau, installation, diagnostic.
+  langue, clavier, fuseau, installation, diagnostic.
 - [ ] X2 Aide hors ligne FR/EN identique aux commandes.
 - [ ] X3 Guide : graver la clé (Rufus mode DD, Etcher, Disques, dd), BIOS
   (Secure Boot, AHCI, ordre de démarrage, rallumage après coupure),
@@ -296,7 +306,7 @@ affiche le résultat. Corrige B16.
 - [ ] S1 Gel du code et revue `controle-iaos`.
 - [ ] S2 Sources manquantes et taille annoncées. **GO téléchargement.**
 - [ ] S3 `sources.lock` à jour.
-- [ ] S4 Itérations incrémentales, puis compilation propre de certification
+- [ ] S4 Itérations incrémentales, puis compilation propre des images à tester
   (dernière compilation complète mesurée : 7 h 27).
 - [ ] S5 Code de sortie réel ; aucune image publiée en cas d’échec.
 - [ ] S6 Contrôle automatique du contenu.
@@ -309,22 +319,23 @@ affiche le résultat. Corrige B16.
 | T3–T5 | Refus 1 cœur, < 4 Gio, disque trop petit ; acceptation 4 Gio |
 | T6–T8 | Installation Live : virtio, SATA, NVMe, USB ; BIOS/UEFI. Vérifier l’absence d’écriture sur support cloné ambigu, disque utilisé, swap actif sur cible, identité changée ou annulation. |
 | T9–T10 | Installation réseau : serveur absent, mauvaise version, coupure |
-| T11–T12 | Redémarrage sans clé ; configuration initiale appliquée |
+| T11–T12 | Démarrage automatique d’IAOs seul en BIOS et UEFI, clé retirée, disque cible seul, sans sélection d’OS ; configuration initiale appliquée |
 | T13–T15 | Swap 16 Gio, modification, saturation sans perte SSH ni boucle |
 | T16 | CPU sans SSE4.2, SSE4.2, AVX, AVX2 : capacités vérifiées et génération |
 | T17 | Modèles : téléchargement, vérification, import corrompu refusé |
 | T18 | API locale, LAN 401/200, `/v1/chat/completions`, interface web |
 | T19–T22 | SSH, IP fixe, DHCP, pare-feu, Wi-Fi simulé |
 | T23–T24 | Sans GPU → CPU ; plantage → relances bornées |
-| T25 | Mise à jour signée, mauvaise clé, artefact altéré, essai, retour, coupures pendant la copie et près de l’activation |
+| T25 | Reporté avec 3.8 : mise à jour signée, essai, retour et coupures |
 | T26 | Coupures pendant téléchargement et configuration |
-| T27–T30 | Mode sans échec, menu et aide, rapport, réinitialisation |
+| T27–T28 | Mode sans échec, menu et aide |
+| T29–T30 | Reportés avec 3.8 : rapport de support et réinitialisation |
 | T31–T34 | Compiler, lier et exécuter en natif ; installation par menu Git, archive et USB ; échec laissant l’ancienne version active ; accès aux secrets et élévation refusés ; activation du service et persistance |
 | T35 | Contexte : estimation, maximum du modèle, refus d’un contexte trop grand |
 | T36 | Cache KV f16, q8_0, q4_0 : génération et mémoire pour chaque combinaison prise en charge, et refus explicite des autres |
 | T37 | Requêtes simultanées et file d’attente |
 | T38 | Réglage refusé par le serveur → ancien réglage rétabli |
-| T39 | Passerelle Ollama, HTTPS, plusieurs clés |
+| T39 | HTTPS natif, plusieurs clés, révocation et rotation après redémarrage |
 | T40 | Réglage automatique enregistré et réutilisé |
 
 ## 5. Matériel disponible ici
@@ -345,27 +356,28 @@ affiche le résultat. Corrige B16.
 - [ ] PC, CPU, RAM, disque, GPU, Wi-Fi, BIOS ou UEFI notés.
 - [ ] Graver, démarrer, installer, redémarrer sans clé.
 - [ ] Réseau, Wi-Fi, SSH, modèle, paramètres, API depuis un autre PC, Vulkan.
-- [ ] `os report` rapporté sur clé USB, puis corrections.
+- [ ] Retour sur les résultats et éventuels incidents, puis corrections.
 
 ## 8. Reproductibilité
 
 - [ ] Deux compilations propres comparées, écarts expliqués.
 
-## Hors V1
+## Hors V1.1
 
-PXE, ISO, NVIDIA accéléré, Ollama complet (remplacé par la passerelle),
+PXE, ISO, NVIDIA accéléré, Ollama et sa passerelle,
 disques 4Kn, RPC multi-PC. Abandonnés : Secure Boot, double démarrage.
 
 ## Ordre d’exécution et points de contrôle
 
 1. Cadre → Audit → **point de contrôle**.
 2. Code : mémoire, moteur et paramètres, réseau, matériel, installation,
-   développement, mises à jour, interface. Tests sur l’hôte quand possible.
+   développement, interface et sécurité. Tests sur l’hôte quand possible.
 3. Gel → sources manquantes → **GO téléchargement**.
 4. Compilation → contrôle du contenu → images.
 5. QEMU de mise au point → **point de contrôle avant compilation finale**.
-6. Deux builds de certification → comparaison → QEMU complet et test
-   Intel sur l’artefact final identifié → livraison → **ton test**.
+6. Comparer les deux compilations propres → tests QEMU applicables et test
+   Intel sur la version finale identifiée → revue des résultats → livraison
+   sur Git → **ton test**.
 
 ## Règles
 

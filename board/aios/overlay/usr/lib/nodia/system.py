@@ -25,13 +25,10 @@ USAGE = {
             "pkg installed | list | update | install ./app.ipk | remove NAME"),
     "api": ("os → IA → Partage API → Discussion. Ouvrez l’adresse dans un navigateur.\n"
             "En local, laissez la clé vide. Sur le LAN, saisissez une clé API.\n"
-            "HTTP en réseau de confiance uniquement. HTTPS : vérifier l’empreinte de /cfg/aios/api.crt.\n"
-            "Passerelle Ollama locale : modèle actif uniquement, même clé si partage activé.",
+            "HTTP en réseau de confiance uniquement. HTTPS : vérifier l’empreinte de /cfg/aios/api.crt.",
             "os → AI → API sharing → Chat. Open the address in a browser.\n"
             "Leave the key blank locally. On the LAN, enter an API key.\n"
-            "HTTP on trusted networks only. HTTPS: verify the fingerprint of /cfg/aios/api.crt.\n"
-            "Local Ollama gateway: active model only, same key when sharing is enabled.",
-            "api ollama [on|off] → http://127.0.0.1:11434/api/{tags,ps,generate,chat}\n"
+            "HTTP on trusted networks only. HTTPS: verify the fingerprint of /cfg/aios/api.crt.",
             "api lan | https IPv4 | certificate | local | keys | key [ID] | key add | key remove ID | key new\n"
             "api web → http://127.0.0.1:8080/ (local)\n"
             "api start | stop | restart | stats | status | test | models | ask \"Once\""),

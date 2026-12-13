@@ -396,3 +396,42 @@
   code 0, 164 contrôles SHA réussis, doublons hôte/cible compris,
   `logs/go-full-source.log`. Cache complet pour cette configuration ;
   compilation et certification de l’image restent à faire.
+
+### 13 décembre — Intel physique accessible et Wi-Fi hôte à préserver
+
+- `python3 tests/native-backend.py --intel --plugin output-cpu/build/llamacpp-v1.1.1/bin/libggml-vulkan.so` :
+  code 0. `logs/native-intel.log` SHA256
+  `c25e176af4bb2b3c750f81207891ed9de639a460a2ececc0cb91adfe04e88ac1`.
+  Intel HD Graphics 630, 2/2 couches et KV sur Vulkan0. CPU plus rapide sur
+  ce minuscule GGUF synthétique. Noyau hôte, bibliothèques du target et
+  module injecté ; refaire sur l’image finale. L’ancien blocage de droits
+  n’est plus observé.
+- Lecture seule : wlp1s0 porte la route par défaut de l’hôte. Préserver
+  cette connexion Internet ; essais physiques Wi-Fi réservés à l’utilisateur.
+  Modèles téléchargés par l’utilisateur, sans gestion de licence dans IAOs.
+
+### 13 décembre — périmètre de livraison V1.1
+
+- Décision utilisateur : point 3.8 reporté, sans certification formelle.
+  `PLAN.md` et `TODO.md` : livraison Git conditionnée aux tests sur les
+  artefacts finaux. T25 et T29–T30 reportés avec U1–U8 ; conservation
+  des contrôles techniques, du menu et de l’aide FR/EN. Aucun résultat
+  de développement transféré aux images à venir.
+- D9 réaffirmée : machine dédiée, disque choisi entier après confirmation,
+  aucun dual boot. T11–T12 doivent démontrer le démarrage autonome du seul
+  disque installé en BIOS et UEFI. Les slots internes ne sont pas deux OS.
+
+### V1.1 — moteur unique
+
+- Retrait du service S89gateway, de son module, des commandes et du menu
+  associés. Le port 11434 n’est plus réservé. T39 porte sur HTTPS et la
+  rotation des clés de llama-server. Les essais historiques de la passerelle
+  ne font plus partie des critères de livraison.
+- `sh -n` du menu et de `scripts/check-rootfs.sh` : code 0. Test négatif
+  avec un SquashFS temporaire contenant S89gateway : assemblage refusé
+  avec le motif attendu. Aucun nouveau support de livraison produit.
+- Contre-revue : tableau initial daté, PXE et RPC clairement reportés.
+  Le contrôle d’image compare aussi les modules Python IAOs aux sources
+  et recherche les anciens appels au démarrage. Trois SquashFS négatifs
+  refusés : S89gateway, appel indirect dans S80old, module adapter.py
+  inattendu. L’inspection de l’image finale reste à faire.

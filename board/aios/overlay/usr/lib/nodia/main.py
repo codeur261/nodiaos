@@ -68,7 +68,7 @@ if __name__ == "__main__":
             if any(a in ("start", "stop", "restart", "boot", "set", "reset", "pull", "import",
                          "use", "rm", "remove", "apply", "install", "run", "chat", "ask",
                          "bench", "tune", "retest", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap",
-                         "password", "paste", "https", "key", "ollama", "dhcp", "static", "hostname", "adapter", "country", "timezone",
+                         "password", "paste", "https", "key", "dhcp", "static", "hostname", "adapter", "country", "timezone",
                          "open", "personal", "enterprise", "connect", "disconnect", "forget", "priority")
                    for a in sys.argv[1:]):
                 lock = (RUN / "control.lock").open("a")

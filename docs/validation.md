@@ -18,9 +18,8 @@ artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
 | `--api` avec `QA_OPENSSL` | HTTPS vérifié, deux clés révoquées (401), nouvelle clé (200) après reboot | CLI OpenSSL cible injecté |
 | `--network` avec `QA_WPA` | Paris persistant, restauration IP, JSON invalide, câble tardif et SSH | WPA cible et deux TZif injectés ; pas de radio |
 | `python3 tests/firewall.py` | Menu FR, TCP 22, ouverture puis fermeture des ports API | nftables et noyau **hôte**, espaces réseau isolés |
-| `--api` (T39) | Menu Discussion, HTTPS et chat OpenAI, passerelle 11434 locale, flux, redémarrage et arrêt | Client curl, pas de client tiers |
+| `--api` (T39) | Menu Discussion, HTTPS natif et chat OpenAI, redémarrage et révocation | Client curl, pas de client tiers |
 | `tests/web-chat.py` | Firefox FR/EN, erreur de clé, deux messages, texte HTML littéral et remise à zéro | Serveur HTTP de test sur boucle locale |
-| `tests/gateway-stream.py` | Erreur et déconnexion pendant le flux sans corruption du NDJSON | Amont simulé |
 | `--sdk` | Menu FR, pilotes `cc` et `c++`, deux résultats 42, aide EN | SDK et pilotes reconstruits sur DATA puis montés dans la VM |
 | `tests/native-sdk.sh` | C/libm, C++17, threads, exception, OpenSSL et zlib | Noyau hôte, outils et bibliothèques cibles |
 
