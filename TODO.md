@@ -20,12 +20,12 @@ et interface web. Aucun autre service d’inférence requis.
 | 3.3 Mémoire et swap | Tests de développement réussis | [Détail ci-dessous](#33--mémoire-et-swap) |
 | 3.4 Moteur IA, KV, contexte, API | En cours | CPU et Intel testés en développement ; intégration finale à vérifier |
 | 3.5 Réseau, Wi-Fi, SSH | Partiel | sudo, pare-feu, portail simulé et fuseaux testés en VM de développement |
-| 3.2 Matériel et démarrage | À suivre | H1–H13 |
-| 3.6 Installation Live et par IP | À suivre | I1–I8 |
-| 3.7 SDK et installateur automatique de sources | Partiel | C1 testé en développement ; C2–C11 à poursuivre |
+| 3.2 Matériel et démarrage | Full compilé, consoles QEMU BIOS et UEFI sur `e34ade94` | `logs/qemu-full-{bios,uefi}.log` ; matériel réel à vérifier |
+| 3.6 Installation Live et par IP | Live `11ba5184` : installation BIOS et hostname retrouvés | Vérifier les deux modes, le choix Wi-Fi et les redémarrages sur la dernière image |
+| 3.7 SDK et installateur automatique de sources | C/C++, Makefile et CMake passés sur `e34ade94` | `logs/apps-full-serial.log` : pip bloqué par zlib absent ; retester Python et Node |
 | 3.8 Mise à jour et récupération | Reporté après la V1.1 | U1–U8 hors livraison |
-| 3.9–3.10 Menu, documentation, confidentialité | À suivre | X1–X4, Z1–Z4 |
-| 3.11 Gel et sources | Partiel | Sept archives autorisées vérifiées ; `make source` Full hors ligne réussi. Refaire au gel. |
+| 3.9–3.10 Menu, documentation, confidentialité | Code écrit + revue corrigée | Vérification QEMU de chaque parcours à faire |
+| 3.11 Gel et sources | Partiel | Sept archives autorisées vérifiées ; ~6,2 Mo de nouveaux téléchargements approuvés (kbd, smartmontools, acpid, memtest86, pip, jsoncpp, rhash). Refaire au gel. |
 | Tests et livraison Git | En attente | Comparaison des builds, T1–T24, T26–T28, T31–T40, Intel et contrôle indépendant |
 | Installation physique | En attente | Essais sur PC après validation des supports |
 
@@ -86,16 +86,25 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 ## 3.7 — Applications
 
 - [x] C1 développement : menu Applications → Tester C/C++, compilation, liaison et exécution de deux exemples sous `nobody` dans QEMU. Threads, exceptions et bibliothèques OpenSSL/zlib testés séparément sur l’hôte avec le SDK cible isolé.
+- [x] C2 intermédiaire : `logs/python-node-interim.log` code 0 sur le SquashFS `64a1d836…` extrait : imports Python, venv, installation pip hors ligne et npm/Node.
 - [ ] Refaire sans injection sur l’image finale ; vérifier les autres en-têtes et outils de construction.
-- [ ] C2–C11 : installation automatique de sources, isolation, gestion des versions, services et essais de bout en bout.
+- [ ] C2–C11 partiels (`source.py`) : récupération et gestion des versions écrites ; vérifier la présence de CMake, setpriv et unshare. Isolation, limites, recettes, lancement et supervision restent à compléter ou valider.
+- [ ] C2–C11 : compilation + essais de bout en bout dans QEMU (installation Makefile/CMake/Python/Node, isolation, bascule, rollback).
+
+## 3.2 — Matériel (H1–H13)
+
+- [x] Code écrit : GRUB mode sans échec, drapeau MBR, microcode précoce, repli CPU NVIDIA, firmware `/data/firmware`, clavier AZERTY, alimentation, horloge, TRIM, watchdog, SMART, températures, memtest. Revue : décimale thermique, secteur `online`, sous-chemin firmware, persistance SMART, marqueur safe mode consommé, étiquette ESP — corrigés.
+- [ ] Compilation, puis QEMU BIOS/UEFI et matériel physique de chaque point.
 
 ## Autres travaux avant livraison, dans l’ordre du plan
 
-- [ ] **3.2 Matériel** : démarrage normal et mode sans échec, microcodes, pilotes, firmwares, clavier, horloge, alimentation, températures et santé des disques.
-- [ ] **3.6 Installation** : finaliser les supports USB autonome et réseau, protéger les disques utilisés, appliquer les réglages à la cible et vérifier le démarrage sans clé en BIOS et UEFI.
-- [ ] **3.7 Applications** : terminer le parcours ci-dessus après les installateurs système.
+- [ ] **3.6 Installation** : finaliser les supports USB autonome et réseau, protéger les disques utilisés, appliquer les réglages à la cible et vérifier le démarrage sans clé en BIOS et UEFI. (Correction B2 : `provision_cfg` écrit les réglages sur CFG, secrets exclus.)
 - [ ] **3.9–3.10 Interface et sécurité** : vérifier chaque parcours `os`, l’aide hors ligne FR/EN, les guides, les permissions et l’absence de secrets dans l’image.
 - [ ] **3.11 et livraison Git** : figer les sources, comparer deux builds propres, tester les mêmes images, vérifier les empreintes et signatures, documenter les résultats et faire relire les preuves.
+
+> **Build Full incrémental** : les images `e34ade94…` et `11ba5184…`
+> précèdent les correctifs pip et la supervision. Refaire le contrôle du
+> SquashFS et les essais d’installation sur les nouveaux artefacts.
 
 Hors livraison V1.1 : point 3.8, certification formelle, dual boot,
 gestion des licences des modèles par IAOs, Ollama et sa passerelle.

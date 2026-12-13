@@ -1,0 +1,17 @@
+#!/bin/sh
+# Hardware watchdog: feed /dev/watchdog when a driver exposed one. A hang
+# reboots the box instead of staying frozen; a clean shutdown disables it.
+[ ! -e /run/aios-live ] && [ ! -e /run/aios-safe ] || exit 0
+case "$1" in
+    start) ;;
+    stop)
+        [ -r /var/run/watchdog.pid ] || exit 0
+        start-stop-daemon -K -p /var/run/watchdog.pid -n watchdog
+        exit $? ;;
+    *) exit 0 ;;
+esac
+[ -c /dev/watchdog ] || exit 0
+command -v watchdog >/dev/null 2>&1 || exit 0
+# 30s timeout; BusyBox watchdog feeds every second and disarms on exit.
+watchdog -T 30 -t 1 /dev/watchdog
+exit 0

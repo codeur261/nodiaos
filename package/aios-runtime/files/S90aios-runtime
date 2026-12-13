@@ -1,6 +1,10 @@
 #!/bin/sh
 case "$1" in
-	start) [ ! -r /data/models/current.gguf ] || /usr/sbin/aios-runtime boot ;;
+	start)
+		# Safe mode (GRUB entry) keeps the inference service stopped.
+		[ -e /run/aios-safe ] && exit 0
+		[ ! -r /data/models/current.gguf ] || /usr/sbin/aios-runtime boot
+		;;
 	stop) /usr/sbin/aios-runtime stop ;;
 	restart) /usr/sbin/aios-runtime restart ;;
 	*) echo "usage: $0 {start|stop|restart}"; exit 1 ;;

@@ -141,14 +141,17 @@ def wpa_block(net):
     return "\n".join(lines)
 
 
-def write_wpa():
-    data = wifi_state()
+def render_wpa(data):
     networks = sorted(data.get("networks", []), key=lambda n: -int(n.get("priority", 0)))
     text = "ctrl_interface=/run/wpa_supplicant\nupdate_config=0\n"
     if data.get("country"):
         text += "country=" + data["country"] + "\n"
     text += "\n".join(wpa_block(n) for n in networks) + ("\n" if networks else "")
-    save(WPA, text)
+    return text
+
+
+def write_wpa():
+    save(WPA, render_wpa(wifi_state()))
 
 
 def cert(source, label):

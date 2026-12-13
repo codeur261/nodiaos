@@ -53,6 +53,50 @@ for d in /sys/block/*; do
 	printf '  %-8s %6s GB  removable=%s  %s\n' "$name" "${size_gb:-?}" "${rem:-?}" "$model"
 done
 
+sec "THERMAL"
+found=0
+for z in /sys/class/thermal/thermal_zone*; do
+	[ -e "$z/temp" ] || continue
+	t=$(cat "$z/temp" 2>/dev/null)
+	case "$t" in ''|*[!0-9-]*) continue ;; esac
+	awk -v n="${z##*/}" -v t="$t" -v ty="$(cat "$z/type" 2>/dev/null)" \
+		'BEGIN { printf "  %-16s %.1f C  %s\n", n, t/1000, ty }'
+	found=1
+done
+for h in /sys/class/hwmon/hwmon*; do
+	[ -e "$h" ] || continue
+	name=$(cat "$h/name" 2>/dev/null)
+	for f in "$h"/temp*_input; do
+		[ -e "$f" ] || continue
+		t=$(cat "$f" 2>/dev/null)
+		case "$t" in ''|*[!0-9-]*) continue ;; esac
+		awk -v n="${h##*/}" -v t="$t" -v nm="$name" \
+			'BEGIN { printf "  %-16s %.1f C  %s\n", n, t/1000, nm }'
+		found=1
+		break
+	done
+done
+[ "$found" = 1 ] || say "  no sensor exposed" "  aucun capteur exposé"
+
+sec "BATTERY"
+found=0
+for p in /sys/class/power_supply/*; do
+	[ -e "$p" ] || continue
+	type=$(cat "$p/type" 2>/dev/null)
+	case "$type" in
+		Battery)
+			status=$(cat "$p/status" 2>/dev/null)
+			cap=$(cat "$p/capacity" 2>/dev/null)
+			printf '  %-10s %-7s %s%%  %s\n' "${p##*/}" "$type" "${cap:-?}" "${status:-?}" ;;
+		Mains)
+			online=$(cat "$p/online" 2>/dev/null)
+			printf '  %-10s %-7s online=%s\n' "${p##*/}" "$type" "${online:-?}" ;;
+		*) continue ;;
+	esac
+	found=1
+done
+[ "$found" = 1 ] || say "  no battery (desktop)" "  aucune batterie (fixe)"
+
 sec "NET"
 for n in /sys/class/net/*; do
 	[ -e "$n" ] || continue

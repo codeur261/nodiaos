@@ -12,8 +12,8 @@ verified = yes
 version = 6.18.66
 branch = 6.18 LTS
 url = https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.66.tar.xz
-sha256 = (vérifié au téléchargement, voir output-cpu/build/linux-6.18.66/.stamp_downloaded)
-verified = pending
+sha256 = ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9
+verified = yes
 
 [llama.cpp]
 version = v1.1.1
@@ -24,16 +24,19 @@ verified = yes
 [mesa]
 version = 26.2.8
 url = https://archive.mesa3d.org/mesa-26.2.8.tar.xz
-verified = pending
+sha256 = 58878dbad3a4bf7ec29639f5db8e2905631a52169729282a2f2614adf3cecbcf
+verified = yes
 
 [grub]
 version = 2.16
 url = https://gitlab.freedesktop.org/api/v4/projects/26558/packages/generic/source-assets/grub-2.16/grub-2.16.tar.xz
-verified = pending
+sha256 = f0db0104927df0b9a48bc41b735c702936190d17eb2d73d3018fa77474a0cabe
+verified = yes
 
 [openssh]
 version = 10.6p2
-verified = pending
+sha256 = 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b
+verified = yes
 
 [sudo]
 version = 1.9.17p2
@@ -78,11 +81,13 @@ verified = yes
 
 [python3]
 version = 3.14.10
-verified = pending
+sha256 = de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032
+verified = yes
 
 [nodejs]
-version = voir package/nodejs/nodejs.mk (Buildroot 2026.11)
-verified = pending
+version = v22.23.5
+sha256 = 6cce7c58bf058700c643944903d60a325e8c9ceede1f5c2c088b435f2ada091a
+verified = yes
 
 [opkg]
 version = 0.7.0

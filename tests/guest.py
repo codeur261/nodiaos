@@ -11,7 +11,7 @@ def copy_disk(dest):
 
 
 @contextlib.contextmanager
-def guest(disk, log, *options, port=2270):
+def guest(disk, log, *options, port=2270, safe=False):
     with open(Path("logs") / log, "ab") as f:
         with Path(disk).open("rb") as image:
             checksum = hashlib.file_digest(image, "sha256").hexdigest()
@@ -36,6 +36,10 @@ def guest(disk, log, *options, port=2270):
             return text
 
         try:
+            if safe:
+                vm.expect_exact(b"Safe mode")
+                vm.expect_exact(b"executed automatically")
+                vm.send(b"\x1b[B" * 3 + b"\r")
             vm.expect_exact(b"Guide local")
             vm.expect_exact(b"# ")
             yield command, vm

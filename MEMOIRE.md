@@ -647,3 +647,212 @@
   cgroup inclut le cache de pages et masque la libération d’un GGUF
   synthétique de 0,2 Mio). Le mapping du GGUF est relâché pendant le
   sommeil et restauré au réveil.
+
+### 3.2 — Matériel et démarrage (H1–H13)
+
+Travail strictement limité à la phase 3.2, sans compilation. Journal détaillé :
+`docs/3.2-materiel.md`.
+
+- H1 : entrée GRUB « Mode sans échec » (`nomodeset aios.safe=1`) ;
+  `/run/aios-safe` créé par `S01persist`. `grub-script-check` OK.
+- H2 : drapeau boot `0x80` sur l'entrée MBR protectrice `0xEE`
+  (`scripts/make-disk.sh`).
+- H3 : microcode précoce via cpio non compressé préfixé à l'initramfs
+  (`scripts/mk-initramfs.sh`), `kernel/x86/microcode/{GenuineIntel,AuthenticAMD}.bin`.
+- H4 : `vulkan_gpu()` exclut NVIDIA (`0x10de`/nom) → repli CPU.
+- H5 : `os hardware firmware [add FICHIER]` (dmesg + `/data/firmware`) et
+  `S03firmware` (chemin de recherche du noyau).
+- H6 : `BR2_PACKAGE_KBD`, `S02keyboard` (AZERTY par défaut, police Latin-1),
+  commande `os keyboard`, rubrique de menu.
+- H7 : acpid (bouton power → arrêt propre), `CONFIG_ACPI_BATTERY`, section
+  BATTERY de `aios-hwdetect` (`os battery`).
+- H8 : `os time [status|sync]` (RTC + chrony) ; refus de certificat HTTPS si
+  horloge < 2024.
+- H9 : `S90maintenance` (fstrim hebdomadaire).
+- H10 : `panic=10`, watchdog noyau + `S91watchdog`.
+- H11 : `BR2_PACKAGE_SMARTMONTOOLS`, `os disk health`, contrôle hebdomadaire
+  et drapeau `/run/aios-disk-warning` signalé par `doctor`.
+- H12 : `CPU_THERMAL`, `SENSORS_CORETEMP`, `SENSORS_K10TEMP` ; section THERMAL
+  (`os thermal`).
+- H13 : `BR2_PACKAGE_MEMTEST86`, entrée GRUB memtest86+, copie sur l'ESP.
+- Vérifié : `py_compile`, `sh -n`/`bash -n` des scripts, `grub-script-check`,
+  symboles Kconfig du noyau présents. Aucune compilation, aucun test QEMU
+  ni matériel dans cette passe : à rejouer après rebuild.
+
+### 3.6 / 3.7 / 3.9–3.10 — code (sans compilation)
+
+- 3.6 : `storage.py` `provision_cfg()` écrit sur la partition CFG de la cible
+  les réglages choisis (réseau, nom, clavier, langue, débit, engine.json,
+  clé SSH admin) ; secrets générés exclus (B2 corrigé). Détail
+  `docs/3.6-installation.md`.
+- 3.7 : `source.py` (installateur par les sources) — récupération
+  git/HTTPS/dossier, détection CMake/Meson/autotools/Makefile/Python/Node,
+  build isolé (`unshare -m -n`, `/cfg` et `/data/models` masqués, compte
+  `builder`), installation atomique `/data/apps/<nom>/<version>`,
+  `list/update/rollback/remove`, service `start/stop/status`, contrôle des
+  outils. Commande `app`, menu Applications, `builder` dans users.txt.
+  Option 1 : cmake (via ctest), pip, venv, pkgconf, unshare ; Meson/autotools
+  → message clair. Détail `docs/3.7-applications.md`.
+- 3.9 : `os version` (`/etc/aios/version`), rubriques Diagnostic et Services
+  ajoutées au menu, aide FR/EN complétée (keyboard, time, disk health,
+  thermal, battery, app, version). Détail
+  `docs/3.9-3.10-interface-securite.md`.
+- 3.10 : audit des URL (aucune télémétrie ; modèles/portail/NTP sur action),
+  `check-rootfs.sh` refuse tout secret machine dans l'image
+  (`cfg/aios/{lan.key,api.pem,api.key}`, `etc/ssh/ssh_host_*`).
+- Tests hôte : `detect`/`list`/`rollback`/`remove`/`service`, `py_compile`,
+  `sh -n`, `grub-script-check`, `git diff --check` — OK. Aucune compilation
+  ni QEMU : review avant build.
+
+### Revue indépendante + correctifs (avant compilation)
+
+Trois revues (controle-iaos, explore, lecture directe) ont relevé des bugs
+bloquants. Tous corrigés ci-dessous, sans compilation :
+
+- **setpriv** : l'applet BusyBox ne supporte pas `--reuid/--regid/--clear-groups`
+  (source vérifiée : seuls `--dump/--nnp/--inh-caps/--ambient-caps`). Ajout de
+  `BR2_PACKAGE_UTIL_LINUX_SETPRIV=y` (le vrai setpriv) aux deux defconfigs.
+- **Mode sans échec** : `/run/aios-safe` était créé mais jamais consommé.
+  `S90aios-runtime` bloque désormais le démarrage du moteur si le marqueur existe.
+- **Menu clavier** : `dialog` sans widget `--menu` → ajout de `--menu`.
+- **Températures** : décimale fausse (`+500` puis `cut -c1`) → `awk %.1f`.
+- **Secteur** : `Mains` lu comme batterie → champ `online`.
+- **Firmware** : perte du sous-chemin (`amdgpu/xxx.bin`) → `add NOM FICHIER`
+  préserve le chemin ; échec `dmesg` signalé au lieu d'un faux « aucun ».
+- **Node** : `stage` restait vide → ajout de `cp -a . <stage>/`.
+- **Meson/autotools** : non bloqués à tort → rejet explicite dans `_require_tools`.
+- **service** : exécuté en root → basculé sur le compte `builder` (Popen user=).
+- **Aide** : `app`, `keyboard`, `time`, `version`, `hardware`, `disk health`
+  ajoutés à USAGE ; `version` ajouté aux liens de post-build ; `keyboard fr`
+  accepté comme raccourci ; `loadkeys` vérifié.
+- **SMART** : alerte persistée sur `/data/aios/disk-warning` (survit au reboot),
+  `doctor` et `os disk health` la maintiennent.
+- **memtest (H13)** : ESP étiquetée `AIOS_ESP` ; `mt86plus` copié dans le rootfs
+  (`external.mk` TARGET_FINALIZE_HOOKS) puis sur l'ESP par `install-os` ; entrée
+  GRUB restreinte au BIOS (le binaire est BIOS-only).
+- **H3 microcode** : `intel-microcode` + `INSTALL_TARGET` déjà présents dans les
+  defconfigs (vérifié, pas de doublon).
+- `os time sync` vérifie le résultat et signale une source NTP injoignable.
+- Dead code retiré (`build.sh` écrit mais jamais exécuté).
+
+Vérifié sur hôte : `py_compile`, `sh -n`, `grub-script-check`, `git diff --check`,
+tests unitaires `_require_tools`/`_commands`/`detect` — OK.
+
+### Compilation — lancement
+
+Nouveaux téléchargements requis (absents de `dl/`), tailles mesurées :
+`kbd 2.10.0` 1,8 Mo, `smartmontools 7.5` 1,1 Mo, `acpid 2.0.34` ~0,2 Mo,
+`memtest86 8.00` ~0,5 Mo, `python-pip 26.3` 1,9 Mo, `jsoncpp 1.9.8` ~0,3 Mo,
+`rhash 1.4.4` ~0,4 Mo — total estimé ~6,2 Mo. Accord reçu ; nouvelle
+consigne : signaler les téléchargements sans attendre d'autorisation.
+
+### 13 décembre — reprise de la compilation Full et contre-vérifications
+
+- Un seul build Full incrémental dans `output-cpu`, `-j4`, lancé à 14 h 07
+  (PID 274481). À 14 h 24, édition de liens du noyau dans le journal OpenCode.
+  L'étape suivante attend la fin du processus via pidfd et contrôle le code
+  de `logs/build-full.status` avant toute reconstruction dans le même arbre.
+- Rectification de la revue précédente : `cmake.mk` enlève réellement cmake
+  après CTest. Le binaire compilé dans `build/cmake-4.4.4/bin` était absent
+  de `target/usr/bin`. Restauration par `external.mk`. Reconfiguration
+  util-linux et rafraîchissement des trois paquets locaux programmés avant
+  `make check-rootfs` ; journaux et codes sous `logs/` (`util-linux`,
+  `local-scripts`, `full-refresh`, `verify-full`). Le contrôle vérifie aussi
+  ces scripts et ne renvoie plus 1 lorsque le dernier secret est absent.
+- B2 restait incorrect : la racine de la partition CFG doit contenir `aios/`
+  et `ssh/` en parallèle. Correction de `provision_cfg` et ajout du contrôle
+  du nom d'hôte après installation dans `tests/media-qemu.py`. Maintenance
+  et watchdog écartés du Live, délais BusyBox corrigés.
+- Contrôle indépendant précédent non approuvé. Résultats de reconstruction,
+  QEMU et Live USB encore à établir, aucun essai physique de cette version.
+- Premier passage terminé à 14:26:47, `logs/build-full.status` EXIT=0 :
+  noyau 8,3 Mio, initramfs 19 Mio, SquashFS 313 Mio. Le journal confirme
+  aussi la suppression des `*.cmake` en fin de build ; ajout de la restauration
+  des modules en post-build et d’un contrôle dans `check-rootfs.sh`.
+- 14 h 30 : util-linux, paquets locaux et reconstruction Full code 0.
+  `make check-rootfs` code 2 : `libc_nonshared.a` manquant. La copie de
+  `install-sdk` utilisée par Buildroot ne contenait pas l’ajout des archives
+  glibc. Première trace sauvegardée dans `logs/verify-full-before-sdk.log`.
+  Relance ciblée `aios-native-sdk-rebuild`, Full, contrôle et disque virtuel
+  en série avec arrêt sur erreur.
+- Suivi distant demandé : AgentLinks 1.0.0, identité existante et veille
+  systemd conservées. `agentlinks-aios-progress.timer` publie les résultats
+  des étapes connues dans le groupe privé IAOs, avec déduplication et sans
+  transfert des journaux. Relecture HTTP confirmée des messages 17–22 dont
+  quatre envois automatiques ; intervalle 60 s, maintien de session utilisateur
+  activé. Hôte allumé et accès Internet nécessaires.
+- Après `aios-native-sdk-rebuild`, codes 0 pour `sdk-refresh`, `full-refresh`,
+  `verify-full` et `disk-full` (`logs/*.log` et `.status`). SquashFS 321 Mio,
+  `images/aios.img` SHA256 `ed911bb4409d1ead7f14ffa44d9e3e5ce03fa70c26ecc3d9c1b753cd2ca8630f`.
+  `sgdisk` signale la limite du drapeau actif du MBR protecteur pour certains
+  EFI. AgentLinks : résultats 23–25 relus. Tests console BIOS/UEFI programmés
+  en série avant la création, la vérification et les essais du Live USB.
+- Premier Live `f4aa7f83d1613c8d41a1afb941a1ba0906e3fed1412e7365048b0a7fe1ef5076` :
+  console BIOS/UEFI, création et empreinte code 0. `live-bios` code 1 après
+  installation : nom d’hôte conservé, CMake 4.4.4, mais `setpriv` de BusyBox
+  trouvé avant util-linux. Live à remplacer. Contre-revue non approuvée :
+  preuve des boots, Wi-Fi, drapeau actif sur MBR, contrôles des modules et
+  secrets. Ajustements : empreinte recalculée avant démarrage, commande et
+  console journalisées, MBR actif sur option `AIOS_LEGACY_MBR_BOOT=1` pour
+  le seul disque de référence, chemin util-linux explicite, refus de tout
+  contenu CFG embarqué, transfert Wi-Fi sur accord explicite. Test hôte de
+  profils synthétiques : acceptation, refus, modes 0600, exclusion des
+  secrets machine, refus d’un lien de certificat OK. Pas de radio utilisée.
+  Import d’archives : tests hôte de dossier unique et refus des chemins
+  absolus, traversées et liens OK. Résultats à confirmer en VM.
+- Disque `ed911bb4…` : `tests/apps-qemu.py` code 0 pour SDK C/C++,
+  Makefile, retour arrière, échec volontaire sans perte et binaire CMake ;
+  `logs/apps-full.log` SHA256 `e20974d8cd2fb1a6762c2f59efdcaf1340b7698b1669b2d8ddd80a118c644ec0`.
+  `tests/inference-qemu.py` code 0 : CPU sans SSE4.2 ni AVX, stories260K
+  vérifié en VM, 8 tokens, API LAN 401/200, redémarrage UEFI et génération.
+  `logs/inference-full.log` SHA256 `56960549939e9fc46872169b4f9da6075da221e6b2c50420d999b5dc85af720f`.
+  AgentLinks message 39. Ces résultats ne couvrent pas les modifications
+  suivantes de l’isolation ni les essais Python et Node ajoutés ensuite.
+- Deuxième passage : reconstruction, contrôle SquashFS, assemblage et
+  consoles BIOS et UEFI code 0. SHA256 recalculé sur chaque copie avant boot :
+  `e34ade94f742224ea6908514887da05a1505e82782af50f5da33f3a23ffc9e06`.
+  `images/aios-live.img` (554 696 704 octets) SHA256
+  `11ba51845363c49d1461c5aa9cb6655acd5d4da9c0eb92bd5a2bffce80ee323d`.
+  `logs/live-content.log` : trois fichiers extraits du slot ext4 avec debugfs
+  en lecture seule, empreintes et tailles conformes au manifeste et à la
+  compilation. MBR protecteur non actif sur les deux images. Premier essai
+  Live BIOS : installation, nom et profil fictif retrouvés ; test interrompu
+  par l’absence de `stat` en console. Remplacement par `os.stat` dans le banc
+  hôte uniquement, nouvel essai programmé pour les deux firmwares.
+- Disque `e34ade94…` : `inference-full` code 0, `apps-full` code 1 après
+  Makefile et CMake. `logs/apps-full-serial.log` : pip ne peut importer
+  `zlib`. Dans la copie de Python 3.14.10, modules zlib, SSL et hashlib
+  désactivés malgré la configuration résolue. Reconfiguration ciblée lancée.
+  Le nouveau contrôle refuse bien cet ancien SquashFS (code 2). Ajout au
+  contrôle des modules Python, des scripts pip invoqués via leurs noms `.py`
+  et de modules de compilation CMake. AgentLinks : message 54 confirmé.
+- `python3-reconfigure` code 0. Première vérification `python-node-check`
+  code 1 : imports corrigés, mais `_in_process.py` absent. Conservation de
+  ce fichier et de `__pip-runner__.py` avec `KEEP_PYTHON_PY_FILES`.
+  `python-pip-reinstall` et Full code 0. `verify-full` code 2 : la copie de
+  `source.py` précédait la modification du lanceur. Test indépendant du
+  SquashFS `64a1d8361ddc768e5e0dbd9e96f3f459132f3bd99afa21da75d48027b17ce6a8` :
+  `logs/python-node-interim.log` code 0, imports SSL/zlib/XML, venv, pip,
+  npm et Node hors réseau, avec bubblewrap sur le noyau hôte.
+- Contre-revue : preuves des boots `e34ade94` reconnues, livraison applicative
+  non approuvée. Ajout du chemin Python après déprivilégiation, du verrou
+  d’exécution, du retour de démarrage et de l’état de sortie du superviseur.
+  Banc QEMU étendu avec point d’entrée Python, démarrage, arrêt et deux
+  relances en erreur. Aide FR/EN et menu Applications, liste .ipk rétablie.
+  Test hôte des touches de navigation avec `dialog` sur la cible isolée :
+  choix Applications, service, source et installation simulée OK après
+  adaptation des attentes aux codes couleur du terminal.
+- `tests/memory-qemu.py` : extraction des 37 entrées du cpio principal
+  avec et sans microcode vérifiée sur hôte. `scripts/verify-config.sh`,
+  syntaxe Python/shell et `git diff --check` réussis. Nouvelle série en
+  séquence via `work/qualify-full.py` avec codes et journaux sous `logs/`.
+  AgentLinks : bilan intermédiaire et programme publiés (59, 60). Contrôles
+  SSH, profils WPA/EAP fictifs et mode sans échec ajoutés au banc suivant.
+- 15 h 28 EAT : pause demandée pour 3 h 30. AgentLinks message 69 relu,
+  veille déclarée en pause, deux timers utilisateur arrêtés. Reprise planifiée
+  à 18 h 58 EAT. Live `11ba5184…` : BIOS et UEFI code 0, deux redémarrages
+  chacun, choix Wi-Fi fictif, hostname et swap vérifiés. Nouvelle série :
+  `local-scripts`, `full-refresh`, `verify-full`, `python-node-final`,
+  `disk-full` code 0 ; `apps-full` interrompu volontairement (-2) au calcul
+  SHA avant la VM. Relancer les timers, puis `python3 work/qualify-full.py
+  apps console live bios uefi inference`. Nouveau Live non encore assemblé.

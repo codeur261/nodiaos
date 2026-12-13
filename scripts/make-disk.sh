@@ -117,6 +117,9 @@ sed \
   "$PROJECT/board/aios/grub.cfg" > "$WORK/grub.cfg"
 grub-script-check "$WORK/grub.cfg"
 mcopy -i "$WORK/esp.vfat" "$WORK/grub.cfg" ::/boot/grub/grub.cfg
+if [ -f "$BINARIES_DIR/mt86plus" ]; then
+	mcopy -i "$WORK/esp.vfat" "$BINARIES_DIR/mt86plus" ::/boot/mt86plus
+fi
 
 # ---- assemble GPT (fixed sizes) ----
 TOTAL_MB=$(( 1 + ESP_MB + SLOT_MB + SLOT_MB + CFG_MB + DATA_MB + 8 ))
@@ -131,6 +134,22 @@ sgdisk \
   -n 5:0:+"${CFG_MB}"M  -t 5:8300 -u 5:"$PUID_CFG"  -c 5:CFG \
   -n 6:0:+"${DATA_MB}"M -t 6:8300 -u 6:"$PUID_DATA" -c 6:DATA \
   "$WORK/aios.img" >/dev/null
+
+# Opt in only for legacy BIOSes requiring a non-standard active protective MBR.
+if [ "${AIOS_LEGACY_MBR_BOOT:-0}" = 1 ]; then
+	python3 - "$WORK/aios.img" <<'PY'
+import sys
+path = sys.argv[1]
+with open(path, "r+b") as f:
+    f.seek(446)                       # first MBR partition entry (0x1BE)
+    entry = bytearray(f.read(16))
+    if len(entry) != 16 or entry[4] != 0xEE:
+        sys.exit("protective MBR entry not found")
+    if entry[0] != 0x80:
+        f.seek(446)
+        f.write(b"\x80")
+PY
+fi
 
 dd_part() {
 	local offset capacity geometry

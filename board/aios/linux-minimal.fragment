@@ -120,6 +120,17 @@ CONFIG_MICROCODE=y
 CONFIG_MICROCODE_INTEL=y
 CONFIG_MICROCODE_AMD=y
 
+# --- Thermique et capteurs CPU (H12) ---
+CONFIG_CPU_THERMAL=y
+CONFIG_SENSORS_CORETEMP=y
+CONFIG_SENSORS_K10TEMP=y
+
+# --- Watchdog matériel (H10) ---
+CONFIG_WATCHDOG_CORE=y
+CONFIG_ITCO_WDT=m
+CONFIG_SP5100_TCO=m
+CONFIG_I6300ESB_WDT=m
+
 # --- Compression ---
 CONFIG_KERNEL_ZSTD=y
 # Modules non compressés individuellement: le rootfs SquashFS est déjà Zstd

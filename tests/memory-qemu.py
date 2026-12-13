@@ -69,11 +69,27 @@ def ext4(path, part, contents):
         '-d', contents, path, str(part['size'] // 8))
 
 
+def initramfs_payload(image):
+    """Skip mk-initramfs.sh's optional, uncompressed newc microcode archive."""
+    offset = 0
+    while image.startswith(b'070701', offset):
+        header = image[offset:offset + 110]
+        size = int(header[54:62], 16)
+        length = int(header[94:102], 16)
+        name = image[offset + 110:offset + 110 + length]
+        offset = (offset + 110 + length + 3) & ~3
+        offset = (offset + size + 3) & ~3
+        if name == b'TRAILER!!!\0':
+            offset = (offset + 511) & ~511
+            break
+    return gzip.decompress(image[offset:])
+
+
 def fixture(root):
     init = root / 'initfs'
     init.mkdir()
     run('cpio', '-id', '--quiet', '--no-absolute-filenames', cwd=init,
-        input=gzip.decompress((BASE / 'initramfs.cpio.gz').read_bytes()))
+        input=initramfs_payload((BASE / 'initramfs.cpio.gz').read_bytes()))
     script = init / 'init'
     marker = 'for dir in proc sys dev run; do'
     assert script.read_text().count(marker) == 1
@@ -636,7 +652,7 @@ assert subprocess.run(["model","rate","128"]).returncode != 0'""")
             cmd('grep -q -- "-L/usr/lib" /usr/bin/cc')
             vm.sendline(b'os')
             for label, keys in [('Choisissez', b'+' * 8 + b'\r'),
-                                ('Applications et développement', b'++\r'),
+                                ('depuis les sources', b'++++++\r'),
                                 ('cc OK (42)', None), ('c++ OK (42)', None),
                                 ('pour revenir au menu', b'\r'),
                                 ('Applications et développement', b'\x1b'), ('Choisissez', b'\x1b')]:

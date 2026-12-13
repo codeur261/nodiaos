@@ -4,6 +4,9 @@
 
 [ "$1" = start ] || exit 0
 read -r cmdline < /proc/cmdline
+# Safe mode (GRUB entry) disables GPU KMS via nomodeset and marks the boot so
+# the inference service stays stopped for diagnostics.
+case " $cmdline " in *" aios.safe=1 "*) mkdir -p /run && : > /run/aios-safe ;; esac
 cfg_uuid=""
 data_uuid=""
 for arg in $cmdline; do

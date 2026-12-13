@@ -42,10 +42,20 @@ entier. Secure Boot désactivé, BIOS ou UEFI x86-64.
 
 ## Hors ligne : `images/aios-live.img`
 
-1. Après `make cpu`, exécuter `make live`. Contrôle depuis la racine du
-   projet : `sha256sum -c images/aios-live.img.sha256`.
+1. Si l’image est déjà fournie, vérifier depuis la racine du projet :
+   `sha256sum -c images/aios-live.img.sha256`. Pour la créer, `make live`
+   utilise les artefacts compilés dans `output-cpu/images/aios`.
 2. Démarrer sur la clé, choisir **Live USB / Installation**. CFG et DATA
-   sont temporaires en RAM. Les choix et fichiers Live ne sont pas transférés.
+   sont temporaires en RAM. Pour un simple diagnostic, ouvrir `os` →
+   **Matériel et prérequis**, puis quitter et éteindre la machine.
+   En cas d’installation, les réglages réseau de `network.json`, le nom
+   d’hôte, la langue, le clavier, le fuseau, la limite de débit, les réglages
+   moteur et les clés publiques `admin` sont repris s’ils existent. Si des
+   profils Wi-Fi sont enregistrés, répondre **oui** pour les transférer avec
+   leurs identifiants et certificats. En cas de refus, un profil Wi-Fi actif
+   est remplacé par le DHCP filaire. Les clés hôtes SSH, secrets API, mot de
+   passe sudo et modèles ne sont pas transférés. Vérifier SSH et définir le mot de passe sudo sur
+   le système installé avant toute utilisation sans écran.
 3. `os` → **Installer sur disque** ou `os install` pour afficher les cibles.
    `install-os /dev/…` attend le chemin exact de la liste, pas une partition.
 4. Contrôler les identifiants, les partitions et la taille en octets.

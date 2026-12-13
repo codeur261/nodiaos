@@ -1,5 +1,7 @@
 """Run from project root with python3 and pexpect. Never write to the release disk."""
 from pathlib import Path
+import hashlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -15,8 +17,13 @@ def check(mode):
         disk = Path(tmp) / "test.img"
         subprocess.run(["cp", "--reflink=auto", "--sparse=always", "images/aios.img", disk],
                        check=True)
-        vm = pexpect.spawn("scripts/run-qemu.sh", ["--" + mode, "--disk", str(disk),
-                                                  "--ssh-port", port], timeout=90)
+        with disk.open("rb") as image:
+            digest = hashlib.file_digest(image, "sha256").hexdigest()
+        assert digest == Path("images/aios.img.sha256").read_text().split()[0]
+        args = ["--" + mode, "--disk", str(disk), "--ssh-port", port]
+        print(mode, digest, "scripts/run-qemu.sh", shlex.join(args), flush=True)
+        log.write(f"SHA256 {digest}\nscripts/run-qemu.sh {shlex.join(args)}\n".encode())
+        vm = pexpect.spawn("scripts/run-qemu.sh", args, timeout=90)
         vm.logfile_read = log
 
         def command(text, expected):

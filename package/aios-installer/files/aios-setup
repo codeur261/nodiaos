@@ -344,12 +344,39 @@ swap_menu() {
 
 applications_menu() {
 	while op=$(dialog --stdout --no-tags --title Applications \
-		--menu "$(text 'Applications and development' 'Applications et développement')" 14 72 6 \
+		--menu "$(text 'Applications and development' 'Applications et développement')" 19 76 9 \
+		install "$(text 'Install from source (Git/HTTPS/USB)' 'Installer depuis les sources (Git/HTTPS/USB)')" \
 		list "$(text 'Installed applications' 'Applications installées')" \
+		update "$(text 'Update an application' 'Mettre à jour une application')" \
+		rollback "$(text 'Roll back an application' 'Revenir à la version précédente')" \
+		remove "$(text 'Uninstall an application' 'Désinstaller une application')" \
 		status "$(text 'Development tools' 'Outils de développement')" \
-		test "$(text 'Test C/C++ compilation and execution' 'Tester C/C++ : compilation et exécution')"); do
+		test "$(text 'Test C/C++ compilation and execution' 'Tester C/C++ : compilation et exécution')" \
+		run "$(text 'Run an application' 'Lancer une application')" \
+		service "$(text 'Application service (start, status, stop)' 'Service applicatif (démarrer, état, arrêter)')" \
+		packages "$(text 'Installed .ipk packages' 'Paquets .ipk installés')"); do
 		case "$op" in
-			list) report Applications aios-pkg list-installed ;;
+			install)
+				src=$(dialog --stdout --inputbox "$(text 'Source: git:URL, https://archive, or /path/to/folder' \
+					'Source : git:URL, https://archive, ou /chemin/dossier')" 9 74) || continue
+				[ -n "$src" ] || continue
+				appname=$(dialog --stdout --inputbox "$(text 'Application name' 'Nom de l’application')" 9 60) || continue
+				[ -n "$appname" ] || continue
+				console_run app "--$lang" install "$src" "$appname" ;;
+			list) console_run app "--$lang" list ;;
+			run|update|rollback|remove|service)
+				appname=$(dialog --stdout --inputbox "$(text 'Application name' 'Nom de l’application')" 9 60) || continue
+				[ -n "$appname" ] || continue
+				if [ "$op" = service ]; then
+					action=$(dialog --stdout --no-tags --menu "$(text 'Service until reboot' 'Service jusqu’au redémarrage')" 13 68 3 \
+						status "$(text 'Supervisor status' 'État de la supervision')" \
+						start "$(text 'Start with up to two retries' 'Démarrer avec deux relances maximum')" \
+						stop "$(text 'Stop' 'Arrêter')") || continue
+					console_run app "--$lang" service "$appname" "$action"
+					continue
+				fi
+				console_run app "--$lang" "$op" "$appname" ;;
+			packages) console_run pkg "--$lang" installed ;;
 			status) report Applications dev "--$lang" status ;;
 			test) console_run dev "--$lang" test ;;
 		esac
@@ -369,7 +396,10 @@ while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 	ssh "$(text 'Administration and SSH' 'Administration et SSH')" \
 	models "$(text 'Local models and free space' 'Modèles locaux et espace libre')" \
 	packages "$(text 'Applications and development' 'Applications et développement')" \
-	language "$(text 'Switch to French' 'Passer en anglais')"); do
+	language "$(text 'Switch to French' 'Passer en anglais')" \
+	keyboard "$(text 'Keyboard layout' 'Disposition du clavier')" \
+	diagnostic "$(text 'Diagnostics (doctor)' 'Diagnostic (doctor)')" \
+	services "$(text 'Services status' 'État des services')"); do
 	case "$choice" in
 		ai) ai_menu ;;
 		swap) swap_menu ;;
@@ -380,6 +410,16 @@ while choice=$(dialog --stdout --no-tags --backtitle 'IAOs  /  Nodia Studio' \
 		ssh) ssh_menu ;;
 		models) report "$(text 'Models' 'Modèles')" model_report ;;
 		packages) applications_menu ;;
+		keyboard)
+			arg=$(dialog --stdout --no-tags --menu "$(text 'Keyboard layout' 'Disposition du clavier')" 17 56 10 \
+				fr "$(text 'French AZERTY' 'Français AZERTY')" us "$(text 'English US' 'Anglais US')" \
+				de "$(text 'German' 'Allemand')" es "$(text 'Spanish' 'Espagnol')" \
+				it "$(text 'Italian' 'Italien')" be "$(text 'Belgian' 'Belge')" \
+				ch "$(text 'Swiss' 'Suisse')" uk "$(text 'English UK' 'Anglais UK')" \
+				pt "$(text 'Portuguese' 'Portugais')" nl "$(text 'Dutch' 'Néerlandais')") || continue
+			console_run keyboard "--$lang" set "$arg" ;;
+		diagnostic) console_run doctor "--$lang" ;;
+		services) report "$(text 'Services' 'Services')" services "--$lang" status ;;
 		language)
 			if [ "$lang" = fr ]; then lang=en; else lang=fr; fi
 			AIOS_LANG=$lang

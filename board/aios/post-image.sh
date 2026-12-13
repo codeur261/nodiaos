@@ -10,6 +10,9 @@ mkdir -p "$OUT"
 
 cp "$BINARIES_DIR/bzImage" "$OUT/vmlinuz"
 cp "$BINARIES_DIR/rootfs.squashfs" "$OUT/rootfs.squashfs"
+if [ -f "$BINARIES_DIR/mt86plus" ]; then
+	cp "$BINARIES_DIR/mt86plus" "$OUT/mt86plus"
+fi
 
 "$PROJECT/scripts/mk-initramfs.sh" "$TARGET_DIR" "$OUT/initramfs.cpio.gz" "$PROJECT"
 

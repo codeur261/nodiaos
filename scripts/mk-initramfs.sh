@@ -129,5 +129,29 @@ fi
 chmod 0755 "$ROOT/init"
 
 mkdir -p "$(dirname "$OUTPUT")"
-( cd "$ROOT" && find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --owner=0:0 --reproducible --quiet | gzip -9n ) > "$OUTPUT"
+MAIN="$WORK/main-initramfs.gz"
+( cd "$ROOT" && find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --owner=0:0 --reproducible --quiet | gzip -9n ) > "$MAIN"
+
+# Early microcode: an uncompressed cpio prepended to the (compressed) initrd,
+# per Documentation/arch/x86/microcode.rst. The kernel scans
+# kernel/x86/microcode/{GenuineIntel,AuthenticAMD}.bin before the rootfs.
+UCODE="$WORK/ucode"
+mkdir -p "$UCODE/kernel/x86/microcode"
+HAVE_UCODE=0
+if [ -d "$TARGET_DIR/lib/firmware/intel-ucode" ]; then
+	if cat "$TARGET_DIR"/lib/firmware/intel-ucode/* > "$UCODE/kernel/x86/microcode/GenuineIntel.bin" 2>/dev/null; then
+		HAVE_UCODE=1
+	fi
+fi
+if [ -d "$TARGET_DIR/lib/firmware/amd-ucode" ]; then
+	if cat "$TARGET_DIR"/lib/firmware/amd-ucode/microcode_amd*.bin > "$UCODE/kernel/x86/microcode/AuthenticAMD.bin" 2>/dev/null; then
+		HAVE_UCODE=1
+	fi
+fi
+if [ "$HAVE_UCODE" = 1 ]; then
+	( cd "$UCODE" && find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --owner=0:0 --reproducible --quiet ) > "$WORK/ucode.cpio"
+	cat "$WORK/ucode.cpio" "$MAIN" > "$OUTPUT"
+else
+	cp "$MAIN" "$OUTPUT"
+fi
 echo "aios-initramfs: $(du -h "$OUTPUT" | cut -f1) -> $OUTPUT"

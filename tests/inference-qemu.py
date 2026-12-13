@@ -60,3 +60,9 @@ with tempfile.TemporaryDirectory(dir="work") as folder:
         cmd("ai status", '"status":"ok"')
         cmd("api test Once", "tokens: 8")
         cmd("ai stop")
+    # The same disk still has a selected, bootable model. The GRUB safe
+    # entry should suppress autostart where the previous normal boot did not.
+    with guest(disk, "inference-qemu.log", "--bios", port=2271, safe=True) as (cmd, vm):
+        cmd("cat /proc/cmdline", "nomodeset aios.safe=1")
+        cmd("test -f /run/aios-safe && test -s /data/models/current.gguf && ! pidof llama-server")
+        cmd("doctor", "[OK] /cfg")

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Let the kernel load extra firmwares dropped in /data/firmware (USB import).
+case "$1" in start) ;; *) exit 0 ;; esac
+mkdir -p /data/firmware 2>/dev/null || exit 0
+param=/sys/module/firmware_class/parameters/path
+if [ -w "$param" ]; then
+    printf '%s' /data/firmware > "$param" 2>/dev/null || true
+fi
+exit 0

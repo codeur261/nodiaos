@@ -53,6 +53,9 @@ def dispatch(cmd, argv):
     if cmd in ("net", "wifi"):
         from network import network
         return network(cmd, action, args)
+    if cmd == "app":
+        from source import manage
+        return manage(action or 'list', args)
     if cmd in ("install-os", "update"):
         from storage import storage
         return storage(cmd, action, args)
@@ -65,7 +68,8 @@ if __name__ == "__main__":
         # Serialise only mutations; diagnostics remain usable during large transfers.
         if os.geteuid() == 0:
             RUN.mkdir(mode=0o755, exist_ok=True)
-            if 'rate' in sys.argv[1:-1] or any(
+            app_update = sys.argv[1:3] == ['app', 'update'] or sys.argv[1:4] == ['os', 'app', 'update']
+            if app_update or 'rate' in sys.argv[1:-1] or any(
                    a in ("start", "stop", "restart", "boot", "set", "reset", "pull", "import",
                          "use", "rm", "remove", "mmproj", "apply", "install", "run", "chat", "ask",
                          "bench", "tune", "retest", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap",

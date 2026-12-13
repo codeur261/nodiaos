@@ -1,0 +1,22 @@
+#!/bin/sh
+# Apply the persistent console keymap and a Latin-1 font at boot.
+# Default is AZERTY (fr); the choice is stored in /cfg/aios/keymap.
+case "$1" in start) ;; *) exit 0 ;; esac
+# Only on a local virtual console; a headless box has no tty1 console.
+[ -c /dev/tty1 ] || exit 0
+command -v loadkeys >/dev/null 2>&1 || exit 0
+keymap=fr
+if [ -r /cfg/aios/keymap ]; then
+    read -r keymap < /cfg/aios/keymap
+fi
+case "$keymap" in ''|*[!a-zA-Z0-9_-]*) keymap=fr ;; esac
+for km in "$keymap" fr fr-latin1 fr-pc us; do
+    [ -n "$km" ] || continue
+    if loadkeys "$km" 2>/dev/null; then break; fi
+done
+if command -v setfont >/dev/null 2>&1; then
+    for font in lat1-16.psfu lat1-16 LatArCyrHeb-16.psfu; do
+        setfont "$font" 2>/dev/null && break
+    done
+fi
+exit 0

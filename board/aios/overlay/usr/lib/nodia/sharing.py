@@ -7,6 +7,7 @@ import secrets
 import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from common import CFG, RUN, confirm, mounted, require, root, run, save, tr
@@ -57,6 +58,11 @@ def identifier(key):
 def generate(address):
     ip = ipaddress.IPv4Address(address)
     require(not ip.is_unspecified and not ip.is_multicast, 'IPv4 invalide', 'Invalid IPv4')
+    # A wrong clock yields a certificate with bad dates and broken TLS. Refuse
+    # explicitly instead of disabling verification.
+    require(time.gmtime().tm_year >= 2024,
+            'Horloge incorrecte : corrigez la date (os time sync) avant HTTPS',
+            'Clock is wrong: fix the date (os time sync) before HTTPS')
     name = socket.gethostname()
     require(re.fullmatch('[a-zA-Z0-9.-]+', name), 'Nom invalide', 'Invalid hostname')
     with tempfile.TemporaryDirectory(dir=RUN) as tmp:

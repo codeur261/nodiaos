@@ -1,4 +1,5 @@
 # Utilisateur dédié au moteur d'inférence (accès DRM/Vulkan via video,render)
 - -1 render -1 - - - - GPU render nodes
 aios -1 aios -1 * /home/aios /usr/sbin/nologin video,render AIOS inference runtime
+builder -1 builder -1 * /home/builder /usr/sbin/nologin - AIOS source build account
 admin -1 admin -1 * /home/admin /bin/sh - IAOs administrator

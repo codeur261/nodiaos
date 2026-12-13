@@ -12,6 +12,18 @@ if grep -qx 'BR2_PACKAGE_LLAMACPP_VULKAN=y' "$out/.config"; then
     done
 fi
 fail() { echo "Assemblage bloqué : $1" >&2; exit 1; }
+for module in CMake CMakeDetermineCCompiler CMakeTestCCompiler CMakeCInformation; do
+    printf '%s\n' "$files" | grep -Eq "^squashfs-root/usr/share/cmake-[0-9.]+/Modules/$module\\.cmake$" ||
+        fail "module CMake absent : $module"
+done
+for module in zlib _ssl _hashlib pyexpat; do
+    printf '%s\n' "$files" | grep -Eq "^squashfs-root/usr/lib/python3\\.[0-9]+/lib-dynload/$module\\..*\\.so$" ||
+        fail "module Python absent : $module (reconfigurer python3)"
+done
+for helper in __pip-runner__.py _vendor/pyproject_hooks/_in_process/_in_process.py; do
+    printf '%s\n' "$files" | grep -Fq "/site-packages/pip/$helper" ||
+        fail "script pip absent : $helper (réinstaller python-pip)"
+done
 if printf '%s\n' "$files" | grep -Eiq '/(S[0-9]+gateway|ollama|gateway\.pyc?|gateway\.cpython-[^/]+\.pyc)$'; then
     fail "ancienne passerelle ou moteur supplémentaire présent"
 fi
@@ -36,10 +48,18 @@ for src in board/aios/overlay/usr/lib/nodia/*.py; do
     printf '%s\n' "$files" | grep -Fxq "squashfs-root/$path" || fail "module IAOs absent : $path"
 done
 for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/bin/links \
+            usr/bin/cmake usr/lib/aios/mt86plus usr/bin/app usr/bin/keyboard \
+            usr/bin/unshare usr/bin/setpriv \
             usr/share/zoneinfo/posix/Etc/UTC usr/share/zoneinfo/posix/Europe/Paris \
             opt/aios-sdk/sysroot/usr/lib/libc_nonshared.a \
             opt/aios-sdk/sysroot/usr/lib/libpthread.a; do
     unsquashfs -l "$image" "$path" | grep -Fxq "squashfs-root/$path" || fail "$path absent"
+done
+for pair in aios-installer:usr/sbin/aios-setup aios-hwdetect:usr/sbin/aios-hwdetect \
+            aios-runtime:etc/init.d/S90aios-runtime; do
+    path=${pair#*:}
+    unsquashfs -cat "$image" "$path" | cmp - "package/${pair%%:*}/files/${path##*/}" ||
+        fail "script IAOs périmé : $path"
 done
 access=$(unsquashfs -lln "$image" usr/bin/sudo etc/sudoers etc/shadow)
 for rule in '-rwsr-xr-x usr/bin/sudo' '-r--r----- etc/sudoers' '-rw------- etc/shadow'; do
@@ -63,3 +83,7 @@ unsquashfs -cat "$image" etc/passwd | awk -F: '
     $1 == "aios" && $7 == "/usr/sbin/nologin" {engine=$3}
     END {exit !(admin > 0 && engine > 0 && admin != engine)}
 ' || fail 'séparation admin / moteur'
+# CFG is a mount point. No deployed profiles, credentials or host keys belong here.
+if printf '%s\n' "$files" | grep -Eq '^squashfs-root/(cfg/.+|etc/ssh/ssh_host_.*_key(\.pub)?|etc/machine-id)$'; then
+    fail 'données CFG, identité machine ou clés hôtes présentes dans l’image'
+fi

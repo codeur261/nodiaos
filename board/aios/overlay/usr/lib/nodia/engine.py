@@ -46,8 +46,12 @@ def vulkan_gpu():
     for device in devices:
         kind = device.get('deviceType', '')
         name = device.get('deviceName', '').lower()
+        vendor = device.get('vendorID', '').lower()
+        # NVIDIA is not supported for acceleration in V1.1 (nouveau/proprietary
+        # ICD absent): never select it, fall back to CPU.
         if (kind in ("PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU", "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU")
-                and name and not any(sw in name for sw in ("llvmpipe", "lavapipe", "swiftshader", "software"))):
+                and name and vendor != '0x10de' and 'nvidia' not in name
+                and not any(sw in name for sw in ("llvmpipe", "lavapipe", "swiftshader", "software"))):
             return device
     return None
 

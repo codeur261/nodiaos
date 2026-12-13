@@ -3,13 +3,14 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
-from common import DATA, mounted, output, require, root, run, save, tr
+from common import CFG, DATA, mounted, output, require, root, run, save, tr
 
 USAGE = {
     "os": ("Administration locale : os ouvre le menu.", "Local administration: os opens the menu.",
            "os info | status | config | doctor | monitor | logs | lang fr|en\n"
-           "os cpu | gpu | ram | disk | usb | net | ip | wifi | ssh | dev\n"
-           "os ai | models | api | services | pkg | install | update | reboot | off"),
+           "os cpu | gpu | ram | disk | usb | net | ip | wifi | ssh | dev | keyboard fr|us\n"
+           "os time [status|sync] | disk health | thermal | battery | version\n"
+           "os app install|list|update|rollback|remove | ai | models | api | services | pkg | install | update | reboot | off"),
     "net": ("os → Réseau et Wi-Fi : IP, nom, fuseau horaire et pare-feu. API fermée par défaut.\n"
             "Test de portail captif : sonde HTTP manuelle, puis Links sur confirmation. Q pour quitter.",
             "os → Network and Wi-Fi: IP, name, timezone and firewall. API closed by default.\n"
@@ -45,7 +46,7 @@ USAGE = {
     "logs": ("Journaux", "Logs", "logs boot | ai | kernel"),
     "usb": ("Support amovible en lecture seule", "Read-only removable media",
             "usb list | mount /dev/sdb1 | eject   (/run/usb)"),
-    "disk": ("Stockage", "Storage", "disk list | usage"),
+    "disk": ("Stockage", "Storage", "disk list | usage | health"),
     "dev": ("os → Applications → Tester C/C++ : compiler, lier et exécuter deux exemples hors ligne.",
             "os → Applications → Test C/C++: compile, link and run two offline examples.",
             "dev status | test | new python|node|cpp NAME"),
@@ -53,11 +54,31 @@ USAGE = {
                    "install-os list | install-os /dev/vdb"),
     "update": ("Mise à jour signée et démarrage unique", "Signed update and one-time trial",
                "update status | trust FILE.pub | apply DIR | confirm | rollback"),
+    "app": ("Applications depuis les sources : Git, archive HTTPS ou dossier. Compilation isolée,\n"
+            "puis installation dans /data/apps/NOM/VERSION et bascule atomique.\n"
+            "Lancement : script run, index.js ou exécutable unique dans bin/.\n"
+            "Service : script service, deux relances au plus, jusqu’au redémarrage.",
+            "Applications from source: Git, HTTPS archive or folder. Isolated build,\n"
+            "then install under /data/apps/NAME/VERSION with atomic switch.\n"
+            "Run: run script, index.js or single executable under bin/.\n"
+            "Service: service script, up to two retries, until reboot.",
+            "app install SOURCE [NOM] | app list | app run NOM | app update NOM | app rollback NOM\n"
+            "app remove NOM | app service NOM start|stop|status"),
+    "keyboard": ("Disposition du clavier console (AZERTY par défaut)",
+                 "Console keyboard layout (AZERTY by default)",
+                 "keyboard [fr|us|de|es|it|be|ch|uk|pt|nl] | keyboard set fr | keyboard list"),
+    "time": ("Horloge, RTC et NTP (chrony)", "Clock, RTC and NTP (chrony)",
+             "time status | time sync"),
+    "version": ("Version du système, du noyau et du moteur", "System, kernel and engine version",
+                "version"),
+    "hardware": ("Matériel : CPU, mémoire, disques, GPU, thermique, batterie, firmwares.",
+                 "Hardware: CPU, memory, disks, GPU, thermal, battery, firmware.",
+                 "hardware | hardware firmware [add NOM FICHIER]"),
 }
 
 
 def help_for(cmd):
-    if cmd in ("hardware", "cpu", "gpu", "ram"):
+    if cmd in ("cpu", "gpu", "ram", "thermal", "battery"):
         print(cmd, tr(": diagnostic matériel", ": hardware diagnostics"))
         return
     require(cmd in USAGE, "Commande inconnue : aide", "Unknown command: help")
@@ -175,13 +196,183 @@ def test_sdk():
             print(driver, 'OK (42)', flush=True)
 
 
+def clock(action, args):
+    """Show the clock/RTC/NTP state and allow a one-shot correction."""
+    require(action in ('', 'status', 'show', 'sync'),
+            'os time [status|sync]', 'os time [status|sync]')
+    if action == 'sync':
+        root()
+        require(shutil.which('chronyc'), 'chrony absent', 'chrony missing')
+        try:
+            run('chronyc', 'makestep')
+        except subprocess.CalledProcessError:
+            raise ValueError(tr('Synchronisation impossible (chronyd arrêté ?)',
+                                'Cannot sync (chronyd stopped?)'))
+        if time.gmtime().tm_year < 2024:
+            print(tr('[!] Horloge toujours incorrecte : aucune source NTP joignable.',
+                     '[!] Clock still wrong: no reachable NTP source.'))
+        else:
+            print(time.strftime('%Y-%m-%d %H:%M:%S %Z (%z)'))
+        return
+    print(time.strftime('%Y-%m-%d %H:%M:%S %Z (%z)'))
+    if time.gmtime().tm_year < 2024:
+        print(tr('[!] Horloge probablement incorrecte', '[!] Clock probably wrong'))
+    if shutil.which('chronyc'):
+        proc = subprocess.run(['chronyc', 'tracking'], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+        for line in proc.stdout.splitlines()[:6]:
+            print(' ', line)
+    if os.geteuid() == 0 and shutil.which('hwclock'):
+        try:
+            print(tr('RTC :', 'RTC:'), output('hwclock', '-r').strip())
+        except subprocess.CalledProcessError:
+            print(tr('RTC : illisible', 'RTC: unreadable'))
+
+
+def keyboard(action, args):
+    """Console keymap: persisted in /cfg/aios/keymap, applied at boot."""
+    keymaps = ('fr', 'us', 'de', 'es', 'it', 'be', 'ch', 'uk', 'pt', 'nl')
+    path = CFG / 'keymap'
+    if action in ('', 'status', 'show'):
+        current = path.read_text().strip() if path.exists() else 'fr'
+        print(tr('Disposition clavier :', 'Keyboard layout:'), current)
+        return
+    if action == 'list':
+        print(' '.join(keymaps))
+        return
+    # `keyboard fr` is a shorthand for `keyboard set fr`.
+    if action in keymaps and not args:
+        action, args = 'set', [action]
+    require(action == 'set' and len(args) == 1 and args[0] in keymaps,
+            'keyboard ' + '|'.join(keymaps), 'keyboard ' + '|'.join(keymaps))
+    root()
+    mounted(CFG.parent)
+    applied = True
+    if shutil.which('loadkeys'):
+        applied = subprocess.call(['loadkeys', args[0]], stderr=subprocess.DEVNULL) == 0
+    save(path, args[0] + '\n', 0o644)
+    print(tr('Enregistré :', 'Saved:'), args[0],
+          '' if applied else tr('(application immédiate impossible, actif au prochain démarrage)',
+                                '(not applied now, active at next boot)'))
+
+
+def disk_health():
+    """SMART overall-health per physical disk. Read-only; may spin up disks."""
+    root()
+    require(shutil.which('smartctl'), 'smartctl absent', 'smartctl missing')
+    bad = 0
+    for entry in sorted(Path('/sys/block').iterdir()):
+        name = entry.name
+        if name.startswith(('loop', 'ram', 'zram', 'sr')):
+            continue
+        dev = Path('/dev') / name
+        if not dev.exists():
+            continue
+        proc = subprocess.run(['smartctl', '-H', str(dev)], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+        text = proc.stdout or ''
+        if 'FAILED' in text:
+            status = 'FAILED'
+            bad += 1
+        elif 'PASSED' in text or 'OK' in text:
+            status = 'OK'
+        else:
+            status = 'n/a'
+        line = next((l.strip() for l in text.splitlines()
+                     if 'overall-health' in l.lower() or 'SMART Health' in l
+                     or 'self-assessment' in l.lower()), '')
+        print(f"{name:8} {status:7} {line}")
+    flag = DATA / 'aios' / 'disk-warning'
+    if bad:
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        save(flag, '1\n', 0o644)
+        raise ValueError(tr(f"{bad} disque(s) en échec SMART",
+                            f"{bad} disk(s) failed SMART"))
+    flag.unlink(missing_ok=True)
+
+
+def firmware(action, args):
+    """Report firmware the kernel failed to load, and add a file from USB/disk.
+
+    ``add NOM FICHIER`` keeps the kernel's relative path (e.g. amdgpu/xxx.bin);
+    ``add FICHIER`` copies to the file's basename only."""
+    import re as _re
+    base = DATA / 'firmware'
+    if action in ('', 'status', 'missing', 'list'):
+        proc = subprocess.run(['dmesg'], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True)
+        if proc.returncode != 0 or not (proc.stdout or '').strip():
+            print(tr('[!] Journal noyau illisible (dmesg restreint).',
+                     '[!] Kernel log unreadable (dmesg restricted).'))
+        else:
+            missing = sorted(set(_re.findall(r'Direct firmware load for (\S+) failed', proc.stdout))
+                             | set(_re.findall(r'firmware: failed to load (\S+)', proc.stdout)))
+            if missing:
+                for name in missing:
+                    print('  ' + tr('manquant :', 'missing:'), name)
+            else:
+                print(tr('Aucun firmware manquant détecté.', 'No missing firmware detected.'))
+        if base.is_dir():
+            print(tr('Dépôt de firmwares :', 'Firmware store:'), base)
+        print(tr('Ajouter : os hardware firmware add NOM FICHIER',
+                 'Add: os hardware firmware add NAME FILE'))
+        return
+    if action == 'add' and len(args) >= 1:
+        root()
+        if len(args) >= 2:
+            name, src_path = args[0], args[1]
+            require(all(c and c not in ('.', '..') and _re.fullmatch(r'[A-Za-z0-9_.+-]+', c)
+                       for c in name.split('/')) and not name.startswith('/'),
+                    'Nom de firmware invalide', 'Invalid firmware name')
+        else:
+            src_path = args[0]
+            name = Path(src_path).name
+        src = Path(src_path)
+        require(src.is_file() and not src.is_symlink(), 'Fichier absent', 'File not found')
+        base.mkdir(parents=True, exist_ok=True)
+        dest = base / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        dest.chmod(0o644)
+        print(tr('Firmware ajouté :', 'Firmware added:'), dest)
+        print(tr('Rechargez le pilote ou redémarrez.', 'Reload the driver or reboot.'))
+        return
+    require(False, 'os hardware firmware [add NOM FICHIER]', 'os hardware firmware [add NAME FILE]')
+
+
+def version(action, args):
+    """Show version, kernel and engine version (os version)."""
+    path = Path('/etc/aios/version')
+    print(path.read_text().strip() if path.exists() else 'IAOs / Nodia Studio 1.1')
+    u = os.uname()
+    print('Linux', u.release, '|', u.machine)
+    try:
+        out = subprocess.run(['llama-server', '--version'], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, timeout=5)
+        lines = (out.stdout or '').strip().splitlines()
+        if lines:
+            print('llama.cpp:', lines[0][:100])
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def system(cmd, action, args):
     if cmd == "ram" and action == "swap":
         from disk_swap import configure
         return configure(args)
-    if cmd in ("hardware", "cpu", "gpu", "ram"):
+    if cmd == "keyboard":
+        return keyboard(action, args)
+    if cmd == "time":
+        return clock(action, args)
+    if cmd == "version":
+        return version(action, args)
+    if cmd == "hardware" and action == "firmware":
+        sub, *rest = args or ['']
+        return firmware(sub, rest)
+    if cmd in ("hardware", "cpu", "gpu", "ram", "thermal", "battery"):
         report = output("aios-hwdetect", tr("--fr", "--en"))
-        section = {"cpu": "CPU", "gpu": "GPU / VULKAN", "ram": "MEM"}.get(cmd)
+        section = {"cpu": "CPU", "gpu": "GPU / VULKAN", "ram": "MEM",
+                   "thermal": "THERMAL", "battery": "BATTERY"}.get(cmd)
         print(report if not section else report.split("== " + section + " ==")[1].split("==")[0])
     elif cmd == "monitor":
         monitor(action == "once")
@@ -214,6 +405,8 @@ def system(cmd, action, args):
             run("lsblk", "-o", "NAME,TYPE,SIZE,MODEL,FSTYPE,MOUNTPOINTS")
         elif action == "usage":
             run("df", "-h")
+        elif cmd == "disk" and action == "health":
+            return disk_health()
         elif cmd == "usb" and action == "mount" and len(args) == 1:
             root()
             dev = Path(args[0]).resolve()

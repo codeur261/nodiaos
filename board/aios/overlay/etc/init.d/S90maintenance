@@ -1,0 +1,45 @@
+#!/bin/sh
+# Weekly maintenance: TRIM on the persistent partitions and a SMART health
+# check. Runs at most once every 7 days (timestamp on DATA). Safe on HDD.
+case "$1" in start) ;; *) exit 0 ;; esac
+[ ! -e /run/aios-live ] && mountpoint -q /data || exit 0
+stamp=/data/aios/maintenance-last
+now=$(date +%s 2>/dev/null || echo 0)
+last=0
+[ -r "$stamp" ] && read -r last < "$stamp"
+case "$last" in ''|*[!0-9]*) last=0 ;; esac
+case "$now" in ''|*[!0-9]*) now=0 ;; esac
+if [ "$now" -gt 0 ] && [ "$last" -gt 0 ] && [ $((now - last)) -lt 604800 ]; then
+    exit 0
+fi
+for mnt in /data /cfg; do
+    if mountpoint -q "$mnt" && command -v fstrim >/dev/null 2>&1; then
+        fstrim "$mnt" 2>/dev/null || true
+    fi
+done
+if command -v smartctl >/dev/null 2>&1; then
+    any_failed=0
+    for d in /sys/block/*; do
+        name=${d##*/}
+        case "$name" in loop*|ram*|zram*|sr*) continue ;; esac
+        [ -e "/dev/$name" ] || continue
+        out=$(smartctl -H "/dev/$name" 2>/dev/null) || true
+        case "$out" in
+            *FAILED*)
+                echo "aios: SMART FAILED on /dev/$name"
+                any_failed=1 ;;
+        esac
+    done
+    # Persist the alarm on DATA so `doctor` keeps reporting it after a reboot,
+    # until a later check passes.
+    if [ "$any_failed" = 1 ]; then
+        : > /run/aios-disk-warning
+        mkdir -p /data/aios 2>/dev/null && : > /data/aios/disk-warning
+    else
+        rm -f /run/aios-disk-warning /data/aios/disk-warning 2>/dev/null || true
+    fi
+fi
+if mkdir -p /data/aios 2>/dev/null && [ "$now" -gt 0 ]; then
+    printf '%s\n' "$now" > "$stamp" 2>/dev/null || true
+fi
+exit 0

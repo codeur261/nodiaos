@@ -186,6 +186,73 @@ def candidates():
     return {d["path"]: d for d in disks() if eligible(d, live, swaps)}
 
 
+CFG_COPY = ('hostname', 'keymap', 'lang', 'download-kib', 'engine.json', 'timezone')
+
+
+def network_snapshot():
+    """Prepare and validate the Live user's selection before disk erasure."""
+    if not CFG.parent.is_mount() or CFG.is_symlink():
+        return {}
+    files = {}
+    profile = CFG / 'network.json'
+    if profile.is_file() and not profile.is_symlink():
+        files[profile.name] = profile.read_bytes()
+    wireless = json.loads(files.get('network.json', b'{}')).get('wireless')
+    wifi = CFG / 'wifi.json'
+    if LIVE and wifi.is_file() and not wifi.is_symlink():
+        from network import render_wpa, wifi_state
+        data = wifi_state()
+        if data.get('networks'):
+            answer = input(tr(
+                'Copier les profils Wi-Fi, mots de passe et certificats sur le disque choisi ? [oui/N] ',
+                'Copy Wi-Fi profiles, passwords and certificates to the selected disk? [yes/N] '))
+            if answer.strip().lower() in ('oui', 'yes'):
+                files['wifi.json'] = json.dumps(data, sort_keys=True).encode()
+                files['wifi.conf'] = render_wpa(data).encode()
+                certs = CFG / 'wifi-certs'
+                for net in data['networks']:
+                    for field in ('ca', 'client', 'key'):
+                        if not net.get(field):
+                            continue
+                        src = Path(net[field])
+                        require(src.parent == certs and not certs.is_symlink()
+                                and not src.is_symlink() and src.is_file()
+                                and 0 < src.stat().st_size <= 1024**2,
+                                'Certificat Wi-Fi invalide', 'Invalid Wi-Fi certificate')
+                        files[str(src.relative_to(CFG))] = src.read_bytes()
+    if wireless and 'wifi.conf' not in files:
+        files.pop('network.json')
+        print(tr('Wi-Fi non transféré : DHCP filaire au démarrage.',
+                 'Wi-Fi not transferred: wired DHCP at boot.'))
+    return files
+
+
+def provision_cfg(dest, network):
+    """Copy user-chosen settings to the target CFG. Generated secrets (SSH host
+    keys, API key, TLS key) are NOT copied: they are recreated on first boot."""
+    dest = Path(dest)
+    if not CFG.parent.is_mount():
+        return
+    settings = dest / 'aios'
+    settings.mkdir(mode=0o755, exist_ok=True)
+    for name, content in network.items():
+        target = settings / name
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        with target.open('xb') as out:
+            os.fchmod(out.fileno(), 0o600)
+            out.write(content)
+    for name in CFG_COPY:
+        path = CFG / name
+        if path.is_file() and not path.is_symlink():
+            shutil.copyfile(path, settings / name)
+            os.chmod(settings / name, stat.S_IMODE(path.stat().st_mode) & 0o644)
+    admin = CFG.parent / 'ssh' / 'admin_authorized_keys'
+    if admin.is_file() and not admin.is_symlink():
+        (dest / 'ssh').mkdir(mode=0o700, exist_ok=True)
+        shutil.copyfile(admin, dest / 'ssh' / 'admin_authorized_keys')
+        os.chmod(dest / 'ssh' / 'admin_authorized_keys', 0o644)
+
+
 def install(target, remote=None):
     root()
     devices = candidates()
@@ -221,6 +288,7 @@ def install(target, remote=None):
         for n in FILES:
             require(digest(source / n) == manifest["sha256"][n], "Source invalide", "Invalid source")
     print(json.dumps(disk, indent=2))
+    network = network_snapshot() if not remote else {}
     token = f"ERASE {target} {seq}"
     require(input(tr("EFFACEMENT TOTAL. Recopiez : ", "ERASE ALL. Type: ") + token + "\n> ") == token,
             "Annulé.", "Cancelled.")
@@ -257,12 +325,15 @@ def install(target, remote=None):
                 == parts[label]["partuuid"], "Disque modifié", "Disk changed")
         grub = grub.replace(label + "_PARTUUID", parts[label]["partuuid"])
         if label == "ESP":
-            run("mkfs.vfat", "-F", "32", dev)
+            run("mkfs.vfat", "-F", "32", "-n", "AIOS_ESP", dev)
             continue
         run("mkfs.ext4", "-q", "-L", "AIOS_" + label, dev)
         if label == "DATA":
             with mount(dev) as folder:
                 provision(folder)
+        if label == "CFG":
+            with mount(dev) as folder:
+                provision_cfg(folder, network)
         if label.startswith("SYS"):
             uid = output("blkid", "-c", "/dev/null", "-s", "UUID", "-o", "value", dev)
             grub = grub.replace(label + "_FS_UUID", uid)
@@ -286,6 +357,11 @@ def install(target, remote=None):
         run("grub-script-check", config)
         run("grub-editenv", esp / "boot/grub/grubenv", "create")
         require((esp / "EFI/BOOT/BOOTX64.EFI").exists(), "EFI absent", "EFI missing")
+        # Memtest86+ (H13): the reference image bundles it on the ESP; a fresh
+        # install copies it from the running rootfs when present.
+        memtest = Path("/usr/lib/aios/mt86plus")
+        if memtest.is_file():
+            shutil.copyfile(memtest, esp / "boot/mt86plus")
     run("sgdisk", "--verify", target)
     print(tr("Installation terminée. Retirez le support de démarrage.",
              "Installed. Remove the boot medium."))

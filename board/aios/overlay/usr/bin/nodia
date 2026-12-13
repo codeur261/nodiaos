@@ -37,7 +37,7 @@ guide() {
   lang en    Passer en anglais (lang fr pour revenir)
 
 Guides : aide ai | aide model | aide net | aide wifi | aide os | aide api
-Outils : pkg, monitor, engine, dev, services, sshctl, disk, usb, update
+Outils : pkg, app, monitor, engine, dev, services, sshctl, disk, usb, update, version
 Exemple : aide --en model    •    Tab complète les noms de commandes.' \
 			    '  os         Main menu; os help for system commands
   menu       Settings and diagnostics
@@ -50,7 +50,7 @@ Exemple : aide --en model    •    Tab complète les noms de commandes.' \
   lang fr    Switch to French (lang en to return)
 
 Guides: help ai | help model | help net | help wifi | help os | help api
-Tools: pkg, monitor, engine, dev, services, sshctl, disk, usb, update
+Tools: pkg, app, monitor, engine, dev, services, sshctl, disk, usb, update, version
 Example: help --fr model    •    Tab completes command names.'
 			;;
 		ai|chat)
@@ -196,6 +196,13 @@ QEMU: ssh -p 2222 admin@127.0.0.1 from the host.'
 		systeme|système|system|menu|config|status|doctor|lang)
 			say 'menu             Ouvrir la configuration (flèches, Entrée, Échap)
 lang fr | en     Enregistrer la langue de la console sur /cfg
+keyboard fr|us   Disposition du clavier (AZERTY par défaut)
+os time sync     Corriger l’heure (chrony)
+os disk health   Santé SMART des disques
+os thermal       Températures CPU
+os battery       Batterie / secteur
+os app install   Installer une application depuis les sources
+version          Version et noyau
 top              Processus et mémoire (q pour quitter)
 lsblk            Disques et partitions
 cat /run/boot.log  Journal des services au démarrage
@@ -204,6 +211,13 @@ reboot           Redémarrer
 poweroff         Éteindre' \
 			    'menu             Open settings (arrows, Enter, Escape)
 lang fr | en     Save the console language on /cfg
+keyboard fr|us   Keyboard layout (AZERTY by default)
+os time sync     Fix the clock (chrony)
+os disk health   SMART disk health
+os thermal       CPU temperatures
+os battery       Battery / mains
+os app install   Install an application from source
+version          Version and kernel
 top              Processes and memory (q to quit)
 lsblk            Disks and partitions
 cat /run/boot.log  Service startup log
@@ -268,6 +282,10 @@ case "$cmd" in
 		for tool in llama-server llama-cli sshd dialog; do
 			if command -v "$tool" >/dev/null; then echo "[OK] $tool"; else echo "[!] $tool"; rc=1; fi
 		done
+		if [ -e /run/aios-disk-warning ] || [ -e /data/aios/disk-warning ]; then
+			say '[!] Disque : santé SMART en échec (os disk health)' '[!] Disk: SMART health failed (os disk health)'
+			rc=1
+		fi
 		[ -r "$current" ] || say '[i] Aucun modèle actif : aide model' '[i] No active model: help model'
 		exit "$rc"
 		;;
