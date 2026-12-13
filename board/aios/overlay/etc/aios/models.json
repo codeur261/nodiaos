@@ -3,18 +3,46 @@
     "file": "stories260K.gguf",
     "bytes": 1185376,
     "sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
-    "url": "https://huggingface.co/ggml-org/models/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories260K.gguf"
+    "url": "https://huggingface.co/ggml-org/models/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories260K.gguf",
+    "terms": "https://huggingface.co/ggml-org/models",
+    "params": "260K",
+    "context": 2048,
+    "kind": "text"
   },
   "lfm2.5:350m": {
     "file": "LFM2.5-350M-Q4_0.gguf",
     "bytes": 219309792,
     "sha256": "85e32858daafad55b7bcd6b97a1343ee0661188e8036f9862d14d6b563142f50",
-    "url": "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_0.gguf"
+    "url": "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_0.gguf",
+    "terms": "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/main/LICENSE",
+    "params": "350M",
+    "context": 128000,
+    "kind": "text"
   },
   "lfm2:350m": {
     "file": "LFM2-350M-Q4_0.gguf",
     "bytes": 219306944,
     "sha256": "8e3ebc1c608dc8683adf8c3b3e6a40e2f4eab22aa33b908bff2ac03a1c16d796",
-    "url": "https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/8fdc9d526b7ed346b19257551b05816c7912ecc2/LFM2-350M-Q4_0.gguf"
+    "url": "https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/8fdc9d526b7ed346b19257551b05816c7912ecc2/LFM2-350M-Q4_0.gguf",
+    "terms": "https://huggingface.co/LiquidAI/LFM2-350M-GGUF/blob/main/LICENSE",
+    "params": "350M",
+    "context": 128000,
+    "kind": "text"
+  },
+  "smolvlm:256m": {
+    "file": "SmolVLM-256M-Instruct-Q8_0.gguf",
+    "bytes": 175054528,
+    "sha256": "2a31195d3769c0b0fd0a4906201666108834848db768af11de1d2cef7cd35e65",
+    "url": "https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF/resolve/b9e4379657e1450d04d02eec8e345667265b0a00/SmolVLM-256M-Instruct-Q8_0.gguf",
+    "terms": "https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF",
+    "params": "256M",
+    "context": 8192,
+    "kind": "vision",
+    "mmproj": {
+      "file": "mmproj-SmolVLM-256M-Instruct-Q8_0.gguf",
+      "bytes": 103769856,
+      "sha256": "7e943f7c53f0382a6fc41b6ee0c2def63ba4fded9ab8ed039cc9e2ab905e0edd",
+      "url": "https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF/resolve/b9e4379657e1450d04d02eec8e345667265b0a00/mmproj-SmolVLM-256M-Instruct-Q8_0.gguf"
+    }
   }
 }

@@ -6,6 +6,14 @@ administrer la machine. Pour faire fonctionner le serveur sans écran ni
 clavier, configurez d’abord le réseau et vérifiez l’accès administrateur
 depuis un second PC, y compris après redémarrage.
 
+Pour réserver une partie de la connexion à d’autres usages, ouvrez
+**os → IA → Limiter le débit des téléchargements de modèles**. Entrez
+par exemple `512` pour viser 512 Kio/s par téléchargement du catalogue.
+La limite vise le débit moyen : de courtes pointes sont possibles.
+Le réglage s’applique aussi aux reprises et reste enregistré au redémarrage.
+Entrez `0` pour supprimer la limite. Ce réglage ne limite pas le volume
+total de données ; la confirmation indique le nombre d’octets restant.
+
 ## Administration du système installé
 
 La console physique donne accès à `root`. À distance, ouvrir **os →
@@ -102,6 +110,30 @@ dialogue. Les fichiers du disque sont conservés.
 
 En console : `model disk /dev/...`, `model list`, `model use disk:mon.gguf` ;
 puis `ai stop` et `model disk off` avant de débrancher le disque.
+
+### Catalogue, modèles vision et embeddings
+
+`model search` parcourt le catalogue hors ligne, `model info smolvlm:256m`
+affiche taille, paramètres, type, contexte et conditions de l’éditeur, et
+`model terms` liste les liens. IAOs ne gère pas les licences : vérifier les
+conditions avant d’utiliser un modèle. `model pull` contrôle l’espace DATA,
+télécharge en HTTPS avec reprise, vérifie la taille et le SHA256, puis
+conserve le modèle précédent en cas d’échec. Un avertissement s’affiche si
+les poids dépassent la RAM disponible ; le swap ne garantit pas la place.
+
+Un modèle vision annonce un projecteur `mmproj`. `model pull smolvlm:256m`
+télécharge le modèle et son projecteur. Pour un GGUF importé, ouvrir
+**os → IA → Projecteur multimodal (mmproj)** ou saisir
+`model mmproj /chemin/projecteur.gguf` ; `model mmproj off` le retire.
+Le moteur reçoit `--mmproj` automatiquement au prochain démarrage.
+
+Pour l’API d’embeddings, `ai set embeddings on` puis `ai set pooling mean`
+redémarrent un serveur dédié aux vecteurs ; `api embed TEXTE` vérifie la
+réponse. Dans ce mode, l’interface de discussion et `api ask` sont
+indisponibles : revenir avec `ai set embeddings off`. Le menu avancé permet
+aussi `jinja on/off` et un modèle de conversation (`chat-template`) intégré
+ou un fichier lisible par tous sous `/cfg/aios` ou `/data`. Le prompt système
+se place dans les messages de la requête OpenAI, pas dans un réglage du serveur.
 
 ## Discussion et clients OpenAI
 

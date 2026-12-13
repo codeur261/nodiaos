@@ -1,5 +1,6 @@
 """CPU engine control, using the kernel's cgroup membership as process identity."""
 import json
+import math
 import os
 import pwd
 import resource
@@ -13,7 +14,7 @@ import performance
 from disk_swap import NAME, active as swap_active
 from pathlib import Path
 from common import CFG, CURRENT, DATA, RUN, mounted, read_json, require, root, run, save, tr
-from models import check, manage, set_current
+from models import check, manage, projector, set_current
 from gguf import estimate, report
 from profiles import GLOBAL, SETTINGS, check_settings, config, options as runtime_options, parse, profile_path
 
@@ -56,7 +57,12 @@ def configure(action, args):
     if action == 'estimate':
         info = check_settings(values)
         require(info, 'Sélectionnez un modèle', 'Select a model')
-        return report(info, values)
+        report(info, values)
+        proj = projector(CURRENT.resolve())
+        if proj is not None:
+            print(tr('Projecteur multimodal :', 'Multimodal projector:'),
+                  f"{proj.stat().st_size/MIB:.2f} MiB")
+        return
     if action in ('set', 'reset'):
         root()
         mounted(CFG.parent)
@@ -233,6 +239,9 @@ def launch(action, args, candidate=None, *, attempt=0):
 
     def build_opts(vk, settings=values):
         opts = ["-m", str(CURRENT.resolve()), "-ngl", str(settings['gpu-layers']) if vk else "0", "-t", str(settings["threads"])]
+        proj = projector(CURRENT.resolve())
+        if proj is not None:
+            opts += ["--mmproj", str(proj)]
         env = dict(PATH="/usr/bin:/bin", HOME="/home/aios", TERM=os.getenv("TERM", "vt100"))
         env["GGML_VK_VISIBLE_DEVICES"] = str(gpu['index']) if vk else ""
         return opts, env
@@ -271,8 +280,12 @@ def launch(action, args, candidate=None, *, attempt=0):
         if not vk:
             opts += ["--load-mode", "mmap"]
         opts += runtime_options(values, server=True)
-        opts += [*extra, "--host", bind, "--port", port, "--ui", "--path", "/usr/lib/nodia/web"]
+        opts += [*extra, "--host", bind, "--port", port]
+        if values['embeddings'] != 'on':
+            opts += ["--ui", "--path", "/usr/lib/nodia/web"]
         with open(os.open(LOG, os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_WRONLY, 0o640), "ab") as log:
+            log.write(b"=== launch ===\n")
+            log.flush()  # the marker must reach the fd before the child writes
             p = subprocess.Popen([SERVER, *opts], env=e, preexec_fn=isolate,
                                  start_new_session=True, stdin=subprocess.DEVNULL,
                                  stdout=log, stderr=subprocess.STDOUT)
@@ -361,6 +374,9 @@ def api(action, args):
         opts.extend(["-H", "@-"])
         auth = sharing.header()
     if action == 'web':
+        require(config()[0]['embeddings'] != 'on',
+                'Mode embeddings : interface de discussion indisponible',
+                'Embeddings mode: chat interface unavailable')
         page = run(*opts, base + '/', stdout=subprocess.PIPE, input=auth)
         require(b'Nodia Studio' in page.stdout, 'Interface indisponible', 'Interface unavailable')
         print(tr('Interface web :', 'Web interface:'), base + '/')
@@ -390,13 +406,46 @@ def api(action, args):
         plan = estimate(info, values) if info else None
         if plan:
             print(tr('KV estimé :', 'KV estimate:'), f"{plan['kv']/MIB:.2f} MiB")
-        print('cgroup:', int((GROUP / 'memory.current').read_text()) // MIB, 'MiB')
+        actual = '-'
+        if LOG.exists():
+            lines = LOG.read_text(errors='replace').splitlines()
+            marker = None
+            for idx, line in enumerate(lines):
+                if line.strip() == '=== launch ===':
+                    marker = idx
+            if marker is not None:  # no marker: no trustworthy current KV
+                for line in reversed(lines[marker + 1:]):
+                    if 'llama_kv_cache: size =' in line:
+                        actual = line.split('size =', 1)[1].split('MiB')[0].strip() + ' MiB'
+                        break
+        print(tr('KV réel :', 'Actual KV:'), actual)
+        current = int((GROUP / 'memory.current').read_text()) // MIB
+        peak = GROUP / 'memory.peak'
+        swap = GROUP / 'memory.swap.current'
+        print('cgroup:', current, 'MiB |', tr('pic', 'peak'),
+              int(peak.read_text()) // MIB if peak.exists() else '-', 'MiB | swap',
+              int(swap.read_text()) // MIB if swap.exists() else '-', 'MiB')
     elif action == "models":
         run(*opts, base + "/v1/models", input=auth)
+    elif action == "embed":
+        require(config()[0]['embeddings'] == 'on', 'Activez : ai set embeddings on',
+                'Enable: ai set embeddings on')
+        require(args, 'api embed TEXTE', 'api embed TEXT')
+        result = run(*opts, "--json", json.dumps({"input": " ".join(args)}),
+                     base + "/v1/embeddings", stdout=subprocess.PIPE, input=auth)
+        reply = json.loads(result.stdout)
+        vectors = [item.get('embedding') for item in reply.get('data', [])]
+        require(vectors and all(vector and all(isinstance(x, (int, float)) and math.isfinite(x)
+                                               for x in vector) for vector in vectors),
+                'Réponse embeddings invalide', 'Invalid embeddings response')
+        print(tr('Dimensions :', 'Dimensions:'), len(vectors[0]),
+              '|', tr('vecteurs :', 'vectors:'), len(vectors))
     elif action == "test" and not args:
         run(*opts, base + "/health", input=auth)
     else:
         require(action in ("ask", "test") and args, "Voir aide api", "See help api")
+        require(config()[0]['embeddings'] != 'on', 'Mode embeddings : api embed',
+                'Embeddings mode: api embed')
         body = {"prompt": " ".join(args)}
         if action == "test":
             body.update(n_predict=8, temperature=0)

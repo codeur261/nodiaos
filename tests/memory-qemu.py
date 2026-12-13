@@ -9,6 +9,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import secrets
 import socket
 import ssl
@@ -81,6 +82,9 @@ def fixture(root):
     shutil.copytree('output-cpu/target/etc/init.d', qa / 'etc/init.d', symlinks=True)
     shutil.copytree(OVERLAY / 'etc/init.d', qa / 'etc/init.d', dirs_exist_ok=True)
     shutil.copytree(OVERLAY / 'usr/lib/nodia', qa / 'usr/lib/nodia', ignore=shutil.ignore_patterns('__pycache__'))
+    (qa / 'etc/aios').mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OVERLAY / 'etc/aios/models.json', qa / 'etc/aios/models.json')
+    mounts.append('/etc/aios/models.json')
     # This old kernel lacks NF_TABLES. Never treat this as a firewall test.
     if NET_TARGET:
         shutil.copy2(Path(NET_TARGET) / 'etc/init.d/S35nftables', qa / 'etc/init.d')
@@ -91,6 +95,7 @@ def fixture(root):
             f.write('\ndef check_firewall(): pass\ndef firewall(port=None): pass\n')
     if PROFILES:
         shutil.copyfile('tests/parallel_requests.py', qa / 'usr/lib/nodia/parallel_requests.py')
+        shutil.copyfile('tests/tools_request.py', qa / 'usr/lib/nodia/tools_request.py')
         if VK_PLUGIN:
             engine = qa / 'usr/lib/nodia/engine.py'
             engine.write_text(engine.read_text().replace(
@@ -484,6 +489,24 @@ def boot(root, table, phase, log, password):
                 ssh(root)
             elif NETWORK:
                 if phase == 'network':
+                    cmd('model rate', 'illimité')
+                    vm.sendline(b'os')
+                    for label, keys in [('Choisissez', b'\r'), ('Modèles et serveur', b'+'*20+b'\r'),
+                                        ('Nouvelle limite', b'512\r'), ('512 Kio/s', b''),
+                                        ('pour revenir au menu', b'\r'), ('Modèles et serveur', b'\x1b'),
+                                        ('Choisissez', b'\x1b')]:
+                        vm.expect_exact(label.encode(), timeout=30)
+                        if keys:
+                            vm.send(keys)
+                    vm.expect_exact(b'# ')
+                    cmd('model rate -1', '1048576', False)
+                    cmd("""python3 -I -c 'import fcntl,subprocess
+lock=open("/run/nodia/control.lock","a")
+fcntl.flock(lock,fcntl.LOCK_EX)
+assert "512 Kio/s" in subprocess.check_output(["model","rate"],text=True)
+assert subprocess.run(["model","rate","128"]).returncode != 0'""")
+                    cmd('aide model', '512 Kio/s')
+                    cmd('aide --en model', '512 KiB/s')
                     cmd('net hostname BAD_NAME', 'minuscules', False)
                     cmd('net static enx525400123456 10.0.2.15/24 192.168.3.1 10.0.2.3', 'passerelle', False)
                     ssh(root)
@@ -520,6 +543,9 @@ def boot(root, table, phase, log, password):
                 cmd('test -z "$(pidof udhcpc)"')
                 ssh(root)
                 if phase == 'network-reboot':
+                    cmd('model --en rate', '512 KiB/s')
+                    cmd('model rate 0', 'illimité')
+                    print('Model download limit: menu, invalid input, FR/EN, persistence and reset OK', flush=True)
                     cmd('wifi forget "QA Guest"')
                     assert 'QA Guest' not in cmd('wifi list')
                     cmd('net dhcp enx525400123456', 'Configuration enregistrée')
@@ -650,6 +676,75 @@ def boot(root, table, phase, log, password):
             vm.send(b'\x1b')
             vm.expect_exact(b'# ')
             print('Advanced menu: context=1024 x 2', flush=True)
+
+            def open_ai(offset):
+                vm.sendline(b'os')
+                vm.expect_exact('Choisissez'.encode(), timeout=20)
+                vm.send(b'\r')
+                vm.expect_exact('Modèles et serveur'.encode(), timeout=20)
+                vm.send(b'+' * offset + b'\r')
+
+            def escape_to(*titles):
+                # Wait for each screen before the next Escape: TCG can drop a
+                # second key while dialog tears down the previous window.
+                for title in titles:
+                    vm.send(b'\x1b')
+                    vm.expect_exact(title if title == b'# ' else title.encode(), timeout=20)
+
+            open_ai(21)  # last rows: mmproj, then publisher terms
+            vm.expect_exact('Associer un projecteur'.encode(), timeout=20)
+            vm.send(b'\r')
+            vm.expect_exact('Chemin du GGUF mmproj'.encode(), timeout=20)
+            vm.send(b'\x1b')
+            vm.expect_exact('Modèles et serveur'.encode(), timeout=20)
+            escape_to('Choisissez', b'# ')
+            open_ai(22)
+            vm.expect_exact('Conditions des éditeurs'.encode(), timeout=20)
+            vm.expect_exact(b'huggingface.co', timeout=20)
+            vm.send(b'\r')
+            vm.expect_exact('Modèles et serveur'.encode(), timeout=20)
+            escape_to('Choisissez', b'# ')
+            print('Menu: multimodal projector path and publisher terms OK', flush=True)
+            for label, offset, value in [('embeddings', 20, 'off'), ('jinja', 22, 'on')]:
+                vm.sendline(b'os')
+                vm.expect_exact('Choisissez'.encode(), timeout=20)
+                vm.send(b'\r')
+                vm.expect_exact('Modèles et serveur'.encode(), timeout=20)
+                vm.send(b'+' * 7 + b'\r')
+                # 'Paramètres avancés' also labels the AI menu row: wait for a
+                # string that only the advanced menu draws.
+                vm.expect_exact(b'K + V : f16', timeout=20)
+                vm.send(b'+' * offset + b'\r')
+                # The advanced menu row itself contains the label: wait for the
+                # input box prompt (unique per item) before typing, otherwise
+                # the keys are consumed by the still-open menu.
+                vm.expect_exact(('Valeur pour ' + label).encode(), timeout=20)
+                vm.send(value.encode() + b'\r')
+                vm.expect_exact('Enregistré'.encode(), timeout=90)
+                vm.expect_exact('Entrée pour revenir au menu'.encode(), timeout=20)
+                vm.send(b'\r')
+                # console_run returns to the outer AI menu, not the advanced menu.
+                vm.expect_exact('Modèles et serveur'.encode(), timeout=20)
+                escape_to('Choisissez', b'# ')
+            print('Advanced menu: embeddings and jinja paths usable', flush=True)
+            cmd('ai set embeddings on', 'HTTP OK')
+            cmd('ai set pooling cls', 'HTTP OK')
+            cmd('ai set pooling mean', 'HTTP OK')
+            cmd('api embed Hello', 'Dimensions : 64')
+            cmd('api test Once', 'Mode embeddings', False)
+            cmd('api web', 'Mode embeddings', False)
+            cmd('ai set embeddings off', 'HTTP OK')
+            cmd('api test Once', 'tokens: 8')
+            cmd('ai set jinja off', 'HTTP OK')
+            cmd('api test Once', 'tokens: 8')
+            cmd('ai set jinja on', 'HTTP OK')
+            cmd('ai set chat-template /data/absent.jinja', 'illisible', False)
+            cmd('printf \'{{ messages[0]["content"] }}\' >/data/simple.jinja && chmod 644 /data/simple.jinja')
+            cmd('ai set chat-template /data/simple.jinja', 'HTTP OK')
+            cmd('ai set chat-template auto', 'HTTP OK')
+            cmd('python3 -I /usr/lib/nodia/tools_request.py', 'TOOLS_OK')
+            print('Embeddings API, pooling, Jinja off/on, template file and tool schema OK', flush=True)
+
             for fmt in ['f16', 'q8_0', 'q4_0']:
                 cmd('mv /data/logs/llama-server.log /data/logs/previous-test.log')
                 cmd('ai set flash on' if fmt == 'f16' else 'ai set kv ' + fmt, 'HTTP OK')
@@ -666,17 +761,30 @@ def boot(root, table, phase, log, password):
             cmd('python3 -I /usr/lib/nodia/parallel_requests.py', 'T37_OK')
             stats = cmd('ai stats', 'En attente : 0')
             assert float(stats.split('Débit moyen : ')[1].split()[0]) > 0
-            print('T37: 2 processing + 1 queued, 3 completions', flush=True)
+            assert 'KV réel :' in stats and 'pic' in stats and 'swap' in stats, stats[-400:]
+            print('T37: 2 processing + 1 queued, 3 completions, load stats OK', flush=True)
             cmd('ai set max-tokens 5', 'HTTP OK')
             cmd('api ask Once', 'tokens: 5')
             cmd('ai set cache-prompt off', 'HTTP OK')
+
+            def rss_kb():
+                out = cmd("awk '/VmRSS/{print \"MEM\", $2}' /proc/$(pidof llama-server)/status")
+                return int(re.search(r'MEM (\d+)', out).group(1))
+
             cmd('ai set idle 3', 'HTTP OK')
             cmd('grep -q fixture.gguf /proc/$(pidof llama-server)/maps')
+            before = rss_kb()
             cmd('sleep 5')
             cmd('ai stats', 'déchargé')
+            after = rss_kb()
             cmd('test -r /proc/$(pidof llama-server)/maps && ! grep -q fixture.gguf /proc/$(pidof llama-server)/maps')
+            assert after < before, (before, after)
             cmd('api test Once', 'tokens: 8')
+            woke = rss_kb()
+            assert woke > after, (after, woke)
             cmd('grep -q fixture.gguf /proc/$(pidof llama-server)/maps')
+            print(f'E16: idle unload freed {before-after} KiB; wake reloaded {woke-after} KiB',
+                  flush=True)
             cmd('ai set idle 0', 'HTTP OK')
             cmd('cp /run/nodia/library/fixture.gguf /data/models/second.gguf')
             cmd('python3 -I -c \'import sys;sys.path.insert(0,"/usr/lib/nodia");import engine;'

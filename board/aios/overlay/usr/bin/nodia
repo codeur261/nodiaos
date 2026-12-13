@@ -65,7 +65,11 @@ Example: help --fr model    •    Tab completes command names.'
   ai set kv-k f16       Régler K ou V séparément (kv-v)
   ai set cache-prompt on|off   Réutiliser le début des requêtes
   ai set idle 300       Décharger après 300 s sans activité ; 0 = jamais
-  ai stats              Débit, requêtes en attente, mémoire, KV estimé
+  ai set embeddings on  Serveur dédié aux vecteurs ; api embed TEXTE
+  ai set pooling mean   auto, none, mean, cls, last ou rank
+  ai set jinja off      Désactiver le modèle Jinja du GGUF
+  ai set chat-template auto|nom|/cfg/aios/…  Modèle de conversation personnalisé
+  ai stats              Débit, file, KV réel, pic mémoire et swap du cgroup
   api ask TXT           Générer avec le profil ; api test TXT teste 8 tokens
   ai estimate           Estimer poids, cache KV et tampons
   ai profile            Réglages globaux et surcharges du modèle
@@ -96,7 +100,11 @@ Example: help --fr model    •    Tab completes command names.'
   ai set kv-k f16       Set K or V separately (kv-v)
   ai set cache-prompt on|off   Reuse common prompt prefixes
   ai set idle 300       Unload after 300 idle seconds; 0 = never
-  ai stats              Throughput, queued requests, memory, estimated KV
+  ai set embeddings on  Dedicated embeddings server; api embed TEXT
+  ai set pooling mean   auto, none, mean, cls, last or rank
+  ai set jinja off      Disable the GGUF Jinja template
+  ai set chat-template auto|name|/cfg/aios/…  Custom chat template
+  ai stats              Throughput, queue, actual KV, cgroup peak and swap
   api ask TXT           Use profile defaults; api test TXT tests 8 tokens
   ai estimate           Estimate weights, KV cache and buffers
   ai profile            Global and per-model settings
@@ -120,6 +128,15 @@ Example: help --fr model    •    Tab completes command names.'
 		model|models)
 			say 'Modèles locaux  /  /data/models
 Catalogue hors ligne : model search | model info tiny | model pull tiny
+Chaque fiche indique taille, contexte, type et lien des conditions de l’éditeur.
+model terms affiche les liens ; IAOs ne gère pas les licences des modèles.
+os → IA → Limiter le débit des téléchargements de modèles
+model rate 512 : 512 Kio/s par transfert, reprises incluses. 0 = illimité.
+Réglage conservé après redémarrage. model rate affiche la limite.
+Avertissement si les poids dépassent la RAM disponible : le swap n’est pas garanti.
+Modèle vision : model pull smolvlm:256m télécharge aussi le projecteur mmproj.
+model mmproj /chemin  Associer un projecteur au modèle local actif ; off le retire.
+Embeddings : ai set embeddings on ; ai set pooling mean ; api embed TEXTE
 Utiliser le modèle de test : model use tiny ; api test "Once"
 Contrôle : model verify tiny      Suppression : model rm tiny
 Second disque ext4 : model disk /dev/... ; model use disk:mon.gguf
@@ -134,6 +151,15 @@ Accès réseau : api lan puis api key. Pour le mode direct : ai stop ; chat
 Le contrôle de format ne garantit pas la compatibilité du modèle.' \
 			    'Local models  /  /data/models
 Offline catalog: model search | model info tiny | model pull tiny
+Each entry shows size, context, type and the publisher terms link.
+model terms lists the links; IAOs does not manage model licences.
+os → AI → Model download speed limit
+model rate 512: 512 KiB/s per transfer, including resumes. 0 = unlimited.
+Saved across reboots. model rate shows the current limit.
+Warns when weights exceed available RAM: swap is not guaranteed.
+Vision model: model pull smolvlm:256m also downloads the mmproj projector.
+model mmproj /path  Attach a projector to the active local model; off removes it.
+Embeddings: ai set embeddings on ; ai set pooling mean ; api embed TEXT
 Try the test model: model use tiny ; api test "Once"
 Check: model verify tiny          Remove: model rm tiny
 Second ext4 disk: model disk /dev/... ; model use disk:my.gguf

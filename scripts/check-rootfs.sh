@@ -2,6 +2,7 @@
 set -eu
 out=$1
 test -s "$out/.config"
+python3 scripts/check-models.py
 image="$out/images/aios/rootfs.squashfs"
 files=$(unsquashfs -l "$image")
 if grep -qx 'BR2_PACKAGE_LLAMACPP_VULKAN=y' "$out/.config"; then

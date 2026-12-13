@@ -14,7 +14,7 @@ artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
 
 | Parcours | Résultat observé | Limite |
 |---|---|---|
-| `--profiles` | T24, T37 et T40 CPU, récupération et arrêt borné | GGUF synthétique |
+| `--profiles` | T24, T37, T40 CPU, récupération et arrêt borné, menu projecteur/conditions, menu Avancés embeddings/jinja, `api embed`, Jinja off/on, template fichier, schéma d’outils, KV f16/q8_0/q4_0, E16 (192 Kio libérés, réveil) | GGUF synthétique |
 | `--api` avec `QA_OPENSSL` | HTTPS vérifié, deux clés révoquées (401), nouvelle clé (200) après reboot | CLI OpenSSL cible injecté |
 | `--network` avec `QA_WPA` | Paris persistant, restauration IP, JSON invalide, câble tardif et SSH | WPA cible et deux TZif injectés ; pas de radio |
 | `--network` avec `QA_WPA`, `QA_NET_TARGET`, `QA_NET_KERNEL` | DHCP avec DNS et route, S35nftables, refus de démarrage réseau sans règles, menu pare-feu, Links UID 65534 et redirection 301 → 200, heure de Paris après redémarrage sans TZ | Noyau de développement, SquashFS recomposé, portail simulé sans authentification, aucune radio |
@@ -25,6 +25,10 @@ artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
 | `--access` avec `QA_SUDO_TARGET` | Contrôle des permissions, élévation SSH dans le menu, absence de cache, retour à admin | SquashFS recomposé avec sudo cible |
 | `tests/native-backend.py --intel --plugin …` | Intel HD 630 : deux couches sur deux et KV sur Vulkan0 | Noyau hôte, bibliothèques cibles et module injecté, GGUF synthétique |
 | `tests/native-sdk.sh` | C/libm, C++17, threads, exception, OpenSSL et zlib | Noyau hôte, outils et bibliothèques cibles |
+| `tests/model-rate.py` | Reprise à 32 768 octets puis débit limité et transfert complet sur HTTPS local ; modèle vision et projecteur téléchargés avec empreintes | Serveur HTTPS et curl de l’hôte, pas de catalogue distant |
+| `tests/model-mmproj.py` | Champs du catalogue, avertissement de taille, import, projecteur associé puis retiré, suppression du couple | GGUF synthétique, aucun service |
+| `tests/model-review-fixes.py` | R1–R7 inversées : pas de NameError, projecteur actif protégé, moitié corrompue refusée, modèle-as-projecteur refusé, lien ignoré, 0600 refusé, taille combinée avertie | GGUF synthétique, aucun service |
+| `tests/chat-template-recovery.py` | Cinq cas : suppression d’un template puis `chat-template auto` répare le profil sans perdre les autres réglages | GGUF synthétique, redémarrage simulé |
 
 Avec l’ancien noyau sans NF_TABLES, les appels nft sont neutralisés.
 Pour les tester, fournir à `--network` le répertoire cible `QA_NET_TARGET`,

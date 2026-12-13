@@ -237,7 +237,7 @@ api_menu() {
 
 ai_menu() {
 	while action=$(dialog --stdout --no-tags --title 'llama.cpp' --menu \
-		"$(text 'Models and server' 'Modèles et serveur')" 20 74 12 \
+		"$(text 'Models and server' 'Modèles et serveur')" 23 80 15 \
 		list "$(text 'Installed models' 'Modèles installés')" \
 		pull "$(text 'Download from catalog' 'Télécharger depuis le catalogue')" \
 		import "$(text 'Import a GGUF file' 'Importer un fichier GGUF')" \
@@ -257,8 +257,23 @@ ai_menu() {
 		logs "$(text 'Logs' 'Journal')" \
 		retest "$(text 'Compare CPU and Vulkan again' 'Comparer à nouveau CPU et Vulkan')" \
 		tune "$(text 'Optimize threads, batch and KV' 'Optimiser threads, batch et KV')" \
-		sharing "$(text 'API sharing and keys' 'Partage API et clés')"); do
+		sharing "$(text 'API sharing and keys' 'Partage API et clés')" \
+		rate "$(text 'Model download speed limit' 'Limiter le débit des téléchargements de modèles')" \
+		mmproj "$(text 'Multimodal projector (mmproj)' 'Projecteur multimodal (mmproj)')" \
+		terms "$(text 'Publisher model terms' 'Conditions des modèles')"); do
 		case "$action" in
+			mmproj)
+				box mmproj "$(text 'Attach a projector to the active local model for images. Enter off to remove it.' \
+					'Associer un projecteur au modèle local actif pour les images. Entrez off pour le retirer.')"
+				arg=$(dialog --stdout --inputbox "$(text 'mmproj GGUF path, or off' \
+					'Chemin du GGUF mmproj, ou off')" 10 72) || continue
+				[ -n "$arg" ] && console_run model "--$lang" mmproj "$arg" ;;
+			terms) report "$(text 'Publisher terms' 'Conditions des éditeurs')" model "--$lang" terms ;;
+			rate)
+				current=$(model "--$lang" rate 2>&1)
+				arg=$(dialog --stdout --inputbox "$current
+$(text 'New limit in KiB/s (0 = unlimited)' 'Nouvelle limite en Kio/s (0 = illimité)')" 10 68) || continue
+				[ -n "$arg" ] && console_run model "--$lang" rate "$arg" ;;
 			sharing) api_menu ;;
 			tune|retest)
 				dialog --yesno "$(text 'Pause the server for tests? Optimize also saves the fastest profile.' \
@@ -293,9 +308,13 @@ ai_menu() {
 						gpu-layers 'Vulkan' shift 'on/off' temp '0–5' top-k '0–10000' top-p '0–1' \
 						min-p '0–1' repeat-penalty '0–5' seed '-1 = auto' \
 						cache-prompt "$(text 'Reuse prompt: on/off' 'Réutiliser le prompt : on/off')" \
-						idle "$(text 'Unload after 1–86400 s, 0 = never' 'Décharger après 1–86400 s, 0 = jamais')") || continue
+						idle "$(text 'Unload after 1–86400 s, 0 = never' 'Décharger après 1–86400 s, 0 = jamais')" \
+						embeddings "$(text 'Embeddings API: on/off' 'API embeddings : on/off')" \
+						pooling "auto/none/mean/cls/last/rank" \
+						jinja "$(text 'Jinja chat template: on/off' 'Modèle Jinja : on/off')" \
+						chat-template "$(text 'auto, name or /cfg/aios/… /data/…' 'auto, nom ou /cfg/aios/… /data/…')") || continue
 				fi
-				value=$(dialog --stdout --inputbox "$key" 9 60) || continue
+				value=$(dialog --stdout --inputbox "$(text "Value for $key" "Valeur pour $key")" 9 60) || continue
 				console_run ai "--$lang" set "$key" "$value" ;;
 			*) console_run ai "--$lang" "$action" ;;
 		esac

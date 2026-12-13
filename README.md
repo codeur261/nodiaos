@@ -96,7 +96,10 @@ dépôts APT Debian et Ubuntu ne sont pas compatibles avec ce socle.
 | Boot BIOS/UEFI | oui | oui | oui | non |
 | Console texte FR/EN | oui | intégrée | série BIOS/UEFI | non |
 | SSH client+serveur | oui | oui | serveur avec clé | non |
-| llama.cpp CPU | oui | oui | démarrage des outils sans modèle | non |
-| Vulkan | prévu (étape D) | non | non | non |
-| Installateur CLI FR/EN | squelette | non | non | non |
-| Mise à jour A/B | squelette | non | non | non |
+| llama.cpp CPU | oui | oui | génération sans AVX | non |
+| Vulkan | oui | full | repli CPU, module sans GPU | Intel HD 630, 2/2 couches |
+| Gestion des modèles | oui | intégrée | menus, réglages ; transfert mesuré sur l’hôte | non |
+| Embeddings / templates | oui | intégrée | `api embed`, Jinja | non |
+| Statistiques et veille | oui | intégrée | KV réel, cgroup, réveil | non |
+| Installateur live et réseau | oui | oui | disques jetables | non |
+| Mise à jour A/B | reportée après V1.1 | non | non | non |

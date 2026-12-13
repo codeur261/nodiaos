@@ -53,7 +53,9 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] T38 (développement) : si Vulkan forcé est indisponible, retour aux paramètres CPU et nouvelle génération ; profil relu après reboot, puis réinitialisé.
 - [x] Menu IA avancé : réglage du parallélisme. T37 : deux requêtes en cours et une en attente, trois réponses de 128 tokens, top-k 17.
 - [x] E16 (développement) : état de veille après inactivité et nouvelle génération après réveil. Mesure de la mémoire libérée encore à faire.
-- [ ] E15 : statistiques et KV estimé affichés ; contrôler le débit sous charge et la mémoire réelle.
+- [x] E15 : statistiques débit/file/KV estimé et réel, cgroup pic/swap affichés ; banc QEMU `--profiles` code 0 (KV f16/q8_0/q4_0, T37, E16 VmRSS 192 Kio libérés).
+- [x] E13 catalogue et vision (hors VM) : `models.json` validé par `scripts/check-models.py`, avertissement de taille, `model mmproj` associé/retiré, `model terms`, `tests/model-mmproj.py` code 0.
+- [x] E13 embeddings (hors VM) : `ai set embeddings|pooling`, `api embed`, refus des parcours texte en mode embeddings ; options llama-server vérifiées avec le binaire cible.
 - [x] T24 sur CPU : deux relances (3 et 10 s) avec génération après chacune, arrêt au troisième échec et annulation manuelle. Après OOM, maintien du shell SSH admin PID 302, aucune relance.
 - [x] T40 sur CPU : menu Optimiser, mesures llama-bench, profil écrit puis cache réutilisé au lancement.
 - [x] E1 développement : compilation isolée `ggml-vulkan`, résolution dynamique du module dans l’espace utilisateur cible et benchmark CPU sans périphérique de rendu.

@@ -1,7 +1,9 @@
 """Persistent global settings and per-GGUF inference overrides."""
 import hashlib
 import os
-from common import CFG, CURRENT, memory, read_json, require
+import re
+from pathlib import Path
+from common import CFG, CURRENT, DATA, memory, read_json, require
 from gguf import metadata, estimate, MIB
 
 SETTINGS = CFG / 'engine.json'
@@ -9,7 +11,10 @@ GLOBAL = ('autostart', 'port', 'memory')
 TYPES = ('f16', 'q8_0', 'q4_0')
 OPTIONS = {'kv-k': TYPES, 'kv-v': TYPES, 'flash': ('auto', 'on', 'off'),
            'backend': ('auto', 'cpu', 'vulkan'), 'autostart': ('on', 'off'),
-           'kv-device': ('auto', 'cpu'), 'shift': ('on', 'off'), 'cache-prompt': ('on', 'off')}
+           'kv-device': ('auto', 'cpu'), 'shift': ('on', 'off'), 'cache-prompt': ('on', 'off'),
+           'embeddings': ('on', 'off'), 'pooling': ('auto', 'none', 'mean', 'cls', 'last', 'rank'),
+           'jinja': ('on', 'off')}
+TEMPLATE_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,39}\Z')
 
 
 def profile_path():
@@ -28,7 +33,8 @@ def defaults():
     cores = os.cpu_count() or 1
     values = dict(context=512, threads=min(cores, 4), port=8080, memory=maximum,
                   backend='auto', autostart='on', batch=256, ubatch=128, parallel=1,
-                  flash='auto', shift='off', temp=0.8, seed=-1, idle=0)
+                  flash='auto', shift='off', temp=0.8, seed=-1, idle=0,
+                  embeddings='off', pooling='mean', jinja='on', **{'chat-template': 'auto'})
     values.update({'kv-k': 'f16', 'kv-v': 'f16', 'kv-device': 'auto', 'gpu-layers': 99,
                    'threads-batch': min(cores, 4), 'top-k': 40, 'top-p': .95,
                    'min-p': .05, 'repeat-penalty': 1.0, 'max-tokens': 128, 'cache-prompt': 'on'})
@@ -41,7 +47,55 @@ def defaults():
     return values, bounds
 
 
+def _world_readable(path, root):
+    """Conservative preflight: the file is other-readable and every directory
+    from its parent up to and including ``root`` is other-executable, so the
+    engine account ``aios`` can open it. ACLs and owner/group rules are not
+    emulated here; a group-readable 0640 file is not accepted (chmod 0644)."""
+    try:
+        if not path.stat().st_mode & 0o004:
+            return False
+        current = path.parent
+        while True:
+            if not current.stat().st_mode & 0o001:
+                return False
+            if current == root:
+                return True
+            current = current.parent
+    except OSError:
+        return False
+
+
+def template(value):
+    """Accept a built-in template name or a small, readable file under CFG/DATA."""
+    require(value == 'auto' or TEMPLATE_NAME.match(value) or (
+        len(value) <= 200 and value.isprintable() and Path(value).is_absolute()),
+        'Modèle de conversation : auto, nom ou /cfg/aios/… /data/…',
+        'Chat template: auto, name or /cfg/aios/… /data/…')
+    if value == 'auto' or TEMPLATE_NAME.match(value):
+        return value
+    path = Path(value)
+    resolved = path.resolve()
+    root = next((base for base in (CFG, DATA) if resolved.is_relative_to(base.resolve())), None)
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536
+            and root is not None and _world_readable(resolved, root.resolve()),
+            'Modèle de conversation illisible', 'Unreadable chat template')
+    return str(resolved)
+
+
 def parse(key, value, bounds):
+    if key == 'chat-template':
+        # Syntax only: a file removed after being selected must not prevent
+        # `ai set chat-template auto` from repairing the configuration.
+        require(value == 'auto' or TEMPLATE_NAME.match(value) or (
+            len(value) <= 200 and value.isprintable() and Path(value).is_absolute()),
+            'Modèle de conversation : auto, nom ou /cfg/aios/… /data/…',
+            'Chat template: auto, name or /cfg/aios/… /data/…')
+        if value == 'auto' or TEMPLATE_NAME.match(value):
+            return value
+        # Store the resolved path: it is what check_settings validates and
+        # what the engine opens, so no symlinked component can diverge.
+        return str(Path(value).resolve())
     if key in OPTIONS:
         require(value in OPTIONS[key], 'Choix : ' + ', '.join(OPTIONS[key]),
                 'Options: ' + ', '.join(OPTIONS[key]))
@@ -75,6 +129,10 @@ def check_settings(values):
             'Le cache V quantifié exige Flash Attention', 'Quantized V cache requires Flash Attention')
     require(values['max-tokens'] <= values['context'],
             'max-tokens dépasse le contexte', 'max-tokens exceeds context')
+    template(values['chat-template'])
+    require('/' not in values['chat-template'] or values['jinja'] == 'on',
+            'Un modèle de conversation externe exige jinja on',
+            'An external chat template requires jinja on')
     if CURRENT.is_file():
         info = metadata(CURRENT)
         plan = estimate(info, values)
@@ -94,6 +152,14 @@ def options(values, *, server):
         args += ['--metrics', '--cache-prompt' if values['cache-prompt'] == 'on' else '--no-cache-prompt']
         if values['idle']:
             args += ['--sleep-idle-seconds', str(values['idle'])]
+        if values['embeddings'] == 'on':
+            args += ['--embeddings']
+            if values['pooling'] != 'auto':
+                args += ['--pooling', values['pooling']]
+    args += ['--jinja' if values['jinja'] == 'on' else '--no-jinja']
+    if values['chat-template'] != 'auto':
+        flag = 'chat-template-file' if '/' in values['chat-template'] else 'chat-template'
+        args += ['--' + flag, values['chat-template']]
     for key, flag in [('kv-k', 'cache-type-k'), ('kv-v', 'cache-type-v'), ('flash', 'flash-attn'),
                       ('batch', 'batch-size'), ('ubatch', 'ubatch-size'), ('threads-batch', 'threads-batch'),
                       ('temp', 'temp'), ('top-p', 'top-p'), ('top-k', 'top-k'), ('min-p', 'min-p'),

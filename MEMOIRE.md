@@ -499,3 +499,151 @@
   Links UID 65534 et redirection locale 301 → 200, Paris persistant sans
   variable TZ, câble tardif, SSH. Ni radio ni portail réel, à rejouer
   sur les images finales.
+
+### E13 — débit de téléchargement du catalogue
+
+- `model rate` et menu IA, aide FR/EN, valeur en Kio/s dans
+  `/cfg/aios/download-kib`, 0 par défaut. `python3 tests/model-rate.py`
+  code 0 (`logs/model-rate.log`) avec curl hôte et serveur HTTPS local :
+  reprise à 32 768 octets, 205 376 octets reçus en 2,55 s avec consigne
+  64 Kio/s, puis transfert complet sans limite, contrôle SHA256 réussi.
+  Le débit moyen sur un transfert court peut dépasser la consigne curl.
+- Contre-revue : mesure prolongée, tolérance de 10 % en moyenne pour les
+  rafales initiales de curl. `logs/model-rate-long.log`, code 0 : 205 376
+  octets en 12,03 s, 16,67 Kio/s pour 16 demandés. La commande de lecture
+  sans argument ne prend plus le verrou des mutations.
+
+### E13 — catalogue, projecteur multimodal et embeddings
+
+- Catalogue hors ligne `board/aios/overlay/etc/aios/models.json` réécrit :
+  quatre entrées figées (`tiny`, `lfm2.5:350m`, `lfm2:350m`,
+  `smolvlm:256m`) avec `context`, `params`, `kind` (`text|vision|embedding`),
+  URL de conditions de l’éditeur et `mmproj` optionnel du projecteur.
+  `scripts/check-models.py` valide les champs, types, doublons, URL HTTPS et
+  la cohérence `mmproj`/`vision` ; il est appelé par `scripts/check-rootfs.sh`.
+- `models.py` : `rate`, `safe_name`, `companion`, `warn_size` (poids +
+  réserve de 768 Mio comparés à `MemAvailable`, swap non garanti), noms sûrs
+  et reprise des compagnons lors de `pull`/`import`/`rm`, marqueur `[mmproj]`
+  dans `model list`, `model mmproj` (chemin ou `off`), `model terms`.
+  Un projecteur identique au modèle ou déjà en place est refusé.
+- `profiles.py` : `embeddings`, `pooling` (`none|mean|cls|last`), `jinja`,
+  `chat-template` (nom intégré ou fichier sous `/cfg` ou `/data`). Les options
+  `--embeddings`, `--pooling`, `--jinja`/`--no-jinja`,
+  `--chat-template(-file)` sont émises vers llama-server ; un fichier
+  illisible est refusé avant redémarrage. Vérifié dans un bwrap avec le
+  binaire cible.
+- `engine.py` : `--mmproj` ajouté au lancement, interface web désactivée en
+  mode embeddings, `api embed TEXTE`, refus explicites de `api ask/test/web`
+  dans ce mode, `ai stats` affiche le KV réel, la mémoire cgroup courante et
+  de pointe et le swap, `ai estimate` compte le projecteur, E16 libère la
+  mémoire après inactivité.
+- Menus `os` : IA (23 entrées) gagne `rate`, `mmproj`, `terms` ; Avancés
+  (24 entrées) gagne `embeddings`, `pooling`, `jinja`, `chat-template`.
+  Aide FR/EN `nodia` mise à jour. `sh -n` et `py_compile` réussis.
+- Tests hors VM : `tests/model-mmproj.py` code 0
+  (`logs/model-mmproj.log`) — champs du catalogue, avertissement de taille,
+  import, association puis retrait du projecteur, suppression du couple,
+  refus du même fichier. `tests/model-rate.py` étendu télécharge un modèle
+  vision et son projecteur avec vérification des empreintes (code 0,
+  `logs/model-rate.log`). Le téléchargement réel du SmolVLM (~279 Mo)
+  reste à faire avec accord de l’utilisateur.
+
+
+### 13 décembre — revue Codex isolée du banc OpenCode
+
+- Périmètre : relecture seule des modules modèles/profils/moteur et des
+  libellés ; aucun build, réseau, accès à output-cpu/dl ni intervention VM.
+  Le PID et le résultat du banc OpenCode ne sont pas certifiés ici.
+- Ajout `tests/chat-template-recovery.py` : code 0, cinq cas de réparation
+  globale/par modèle avec serveur arrêté ou redémarrage simulé. Validation
+  et écriture persistante réelles, métadonnées synthétiques uniquement.
+  Ancien parseur réintroduit en mémoire : code 1 attendu (fichier disparu).
+  Traces `logs/codex-recovery.log`, `logs/codex-recovery-negative.log`.
+- Diagnostic temporaire `work/codex-model-review.py`, code 0 : sept
+  objections reproduites, pas corrigées. Risques prioritaires : suppression
+  du modèle actif par collision de nom compagnon, SHA256 du fichier déjà
+  présent omis lors du téléchargement d’un couple incomplet. Autres points :
+  import memory absent, modèle accepté comme propre projecteur, lien
+  compagnon suivi, permissions du template, poids du projecteur omis.
+  `logs/codex-review.log`, rapport `docs/review-models-2026-12-13.md`.
+- Catalogue, syntaxe shell/Python, aides FR/EN et diff --check : codes 0.
+  Objections statiques supplémentaires : KV d’un ancien lancement, libellé
+  chat-template français en anglais, racine /cfg trop large dans l’aide.
+- `docs/architecture.md` complété ; proposition de commit français dans
+  `work/commit-message-models.txt`, aucun commit ni index modifié. Contrôle
+  GPT-6.1 Terra : les cinq cas et sept diagnostics relancés indépendamment,
+  objections confirmées. Complément demandé : conserver la contre-épreuve
+  reproductible. Pilote `work/codex-validate-model-review.py` ajouté et
+  relancé, code 0 global, code 1 négatif attendu ; commandes, codes et
+  SHA256 sources/journaux dans `logs/codex-model-validation.json`.
+  Contrôle de ce complément demandé au même contrôleur.
+- Compilation/QEMU nouvelles : non effectués ; matériel physique : non
+  testé. Fonctionnalité complète non approuvée : R2/R3 bloquantes ; traiter
+  les objections et vérifier les preuves du banc avant livraison.
+- Complément contre-revue GPT-6.1 Terra : objection de reproductibilité
+  levée, pilote/mutation contrôlés et 23 empreintes conformes. Aucun nouveau
+  lancement du pilote par le contrôleur ; R1–R10 et limites compilation/VM
+  inchangées. Vérification finale Codex des 23 empreintes : code 0.
+
+### Corrections des objections R1–R10
+
+- R1 : `memory` importé dans `models.py` ; `model recommend` exécuté sans
+  NameError (`tests/model-review-fixes.py`, code 0).
+- R2 : `safe_name` réserve les noms `*.mmproj.gguf` ; `model rm` refuse de
+  supprimer un projecteur qui est le modèle actif (« Projecteur actif. »),
+  cibles vérifiées avant suppression.
+- R3 : `pull` vérifie désormais taille/SHA256 de **chaque fichier déjà
+  présent** avant de télécharger le jumeau manquant ; un modèle corrompu
+  présent est refusé.
+- R4 : `model mmproj` refuse le modèle actif comme projecteur (même chemin
+  ou même inode, liens physiques compris).
+- R5 : nouvel accesseur `projector()` : un compagnon n'est jamais suivi s'il
+  est un lien symbolique (`is_symlink` testé avant tout `stat`) ; utilisé par
+  `list`, `info`, `verify`, `use`, `rm`, `engine.launch` et `ai estimate` au
+  lieu de `companion().is_file()`. `download()` et `model mmproj` refusent un
+  lien symbolique ; `rm` retire un compagnon sans le suivre et refuse un
+  compagnon répertoire avant de supprimer le modèle (pas de suppression
+  partielle). `check()` continue d'accepter `CURRENT` (lien du modèle actif).
+- R6 : `template()` exige le bit de lecture « autres » (`0o004`) et des
+  répertoires parents traversables (bit `0o001`) jusqu'à la racine CFG/DATA
+  incluse pour que le compte moteur `aios` puisse ouvrir le fichier ; un
+  fichier 0600 ou un parent fermé est refusé. Politique conservatrice : un
+  fichier 0640 lisible par groupe est refusé (chmod 0644) ; les ACL ne sont
+  pas émulées (documenté). `parse()` stocke le chemin résolu, que le moteur
+  ouvre exactement (pas de divergence chemin original/résolu).
+- R7 : `pull` et `use` avertissent sur le total modèle + projecteur.
+- R8 : marqueur `=== launch ===` écrit puis vidé (`flush`) avant chaque
+  `Popen` ; `ai stats` ne lit le KV réel qu'après le dernier marqueur et
+  affiche `-` lorsqu'aucun marqueur n'existe (jamais une ancienne ligne KV).
+  Le pic `memory.peak` reste celui du cgroup depuis sa création : sa
+  réinitialisation est liée au descripteur de fichier dans le noyau et n'est
+  pas partageable entre deux commandes `ai` distinctes.
+- R9 : libellé `chat-template` du menu Avancés passé par `text()` (EN/FR).
+- R10 : aide, menu et documentation précisent `/cfg/aios/…` (pas `/cfg/…`).
+- `tests/model-review-fixes.py` ajouté : reproduit R1–R7 en sens inverse et
+  vérifie les corrections, code 0. `model-mmproj.py`, `model-rate.py` et
+  `chat-template-recovery.py` (Codex) relancés, tous code 0.
+
+### E15/E16 — validation QEMU après corrections
+
+- `python3 tests/memory-qemu.py --profiles` : **code 0**, phases `profiles`
+  et `profile-reboot`. Journal `logs/profiles-e16.log` SHA256
+  `f17557a1820378921c89cc23a6ab696b8b2f32a42942df21d3871de6276993ed`.
+  Fixture `vmlinuz 0eb2c696…`, SquashFS `4c63f403…`, initramfs `e444b09b…`
+  (développement, pas l’image finale).
+- Parcours vérifiés dans la VM : menu projecteur multimodal et conditions
+  des éditeurs ; menu Avancés embeddings/jinja ; `api embed` (Dimensions 64),
+  refus `api ask/test/web` en mode embeddings, Jinja off/on, template fichier
+  accepté/refusé, schéma d’outils OpenAI 200 ; KV réel f16/q8_0/q4_0 ; T37
+  (2 en cours + 1 en attente, 3 réponses, stats sous charge avec KV réel,
+  pic et swap) ; T40 et T24 complets ; E16 : déchargement après inactivité
+  libère 128 à 192 Kio (VmRSS, variable selon le run), réveil recharge
+  ~1,5 Mio, mapping GGUF relâché puis remappé, retour arrière du choix de
+  modèle restauré.
+- E15 : `ai stats` affiche débit moyen, file, KV estimé et réel, cgroup
+  courant/pic/swap. Le KV réel est attribué au lancement courant par le
+  marqueur `=== launch ===` ; le pic est celui du cgroup depuis sa création.
+- E16 : la mesure se fait en VmRSS du processus (le `memory.current` du
+  cgroup inclut le cache de pages et masque la libération d’un GGUF
+  synthétique de 0,2 Mio). Le mapping du GGUF est relâché pendant le
+  sommeil et restauré au réveil.

@@ -65,8 +65,9 @@ if __name__ == "__main__":
         # Serialise only mutations; diagnostics remain usable during large transfers.
         if os.geteuid() == 0:
             RUN.mkdir(mode=0o755, exist_ok=True)
-            if any(a in ("start", "stop", "restart", "boot", "set", "reset", "pull", "import",
-                         "use", "rm", "remove", "apply", "install", "run", "chat", "ask",
+            if 'rate' in sys.argv[1:-1] or any(
+                   a in ("start", "stop", "restart", "boot", "set", "reset", "pull", "import",
+                         "use", "rm", "remove", "mmproj", "apply", "install", "run", "chat", "ask",
                          "bench", "tune", "retest", "confirm", "rollback", "install-os", "lan", "local", "disk", "swap",
                          "password", "paste", "https", "key", "dhcp", "static", "hostname", "adapter", "country", "timezone",
                          "open", "personal", "enterprise", "connect", "disconnect", "forget", "priority")
