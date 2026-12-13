@@ -10,6 +10,7 @@ import signal
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import time
 import warnings
 from common import CFG, RUN, confirm, mounted, output, read_json, require, root, run, save, tr
@@ -400,11 +401,16 @@ def wifi_status():
 
 
 def portal():
-    probe = subprocess.run(["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}",
-                            "--max-time", "10", "http://connectivitycheck.gstatic.com/generate_204"],
+    url = "http://connectivitycheck.gstatic.com/generate_204"
+    probe = subprocess.run(["curl", "-q", "--noproxy", "*", "-sS", "-o", "/dev/null",
+                            "-w", "%{http_code}", "--max-time", "10", url],
                            capture_output=True, text=True)
-    code, _, url = probe.stdout.partition(" ")
-    require(probe.returncode == 0, "Pas de réseau", "No network")
+    code = probe.stdout
+    errors = {6: ("Échec DNS", "DNS lookup failed"),
+              7: ("Connexion impossible", "Connection failed"),
+              28: ("Délai dépassé", "Timeout")}
+    fr, en = errors.get(probe.returncode, (f"curl {probe.returncode}",) * 2)
+    require(probe.returncode == 0, "Sonde du portail : " + fr, "Portal probe: " + en)
     if code == "204":
         print(tr("Accès Internet direct : aucun portail.", "Direct Internet access: no portal."))
         return
@@ -413,7 +419,18 @@ def portal():
     print(tr("Portail captif possible :", "Possible captive portal:"), url)
     require(shutil.which("links"), "Navigateur Links absent", "Links browser missing")
     confirm(tr("Ouvrir dans Links ?", "Open in Links?"))
-    run("links", "-anonymous", url)
+    # A captive network controls the redirect and the page. Never give the
+    # browser the privileges of the physical console or persist its history.
+    opts = {}
+    if os.geteuid() == 0:
+        import pwd
+        account = pwd.getpwnam('nobody')
+        opts.update(user=account.pw_uid, group=account.pw_gid, extra_groups=[])
+    with tempfile.TemporaryDirectory(prefix='portal-', dir='/tmp') as home:
+        if opts:
+            os.chown(home, opts['user'], opts['group'])
+        env = dict(PATH='/usr/bin:/bin', TERM=os.getenv('TERM', 'vt100'), HOME=home)
+        run('/usr/bin/links', '-anonymous', url, cwd='/', env=env, **opts)
 
 
 def timezone(action, args):

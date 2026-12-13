@@ -19,7 +19,7 @@ et interface web. Aucun autre service d’inférence requis.
 | 3.1 Audit hors ligne | Fait | [Audit](docs/audit.md), `93c85fd` |
 | 3.3 Mémoire et swap | Tests de développement réussis | [Détail ci-dessous](#33--mémoire-et-swap) |
 | 3.4 Moteur IA, KV, contexte, API | En cours | CPU et Intel testés en développement ; intégration finale à vérifier |
-| 3.5 Réseau, Wi-Fi, SSH | Partiel | Prochain contrôle : sudo, pare-feu et fuseaux dans IAOs |
+| 3.5 Réseau, Wi-Fi, SSH | Partiel | sudo, pare-feu, portail simulé et fuseaux testés en VM de développement |
 | 3.2 Matériel et démarrage | À suivre | H1–H13 |
 | 3.6 Installation Live et par IP | À suivre | I1–I8 |
 | 3.7 SDK et installateur automatique de sources | Partiel | C1 testé en développement ; C2–C11 à poursuivre |
@@ -74,9 +74,11 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 - [x] wpa_supplicant 2.12 recompilé avec EAP et WPA3. Lecture des profils ouvert caché, personnel SAE/WPA2, PEAP, TTLS, TLS par le binaire cible en VM, sans radio.
 - [x] Restauration de l’IP fixe héritée après erreur de route ; secours DHCP si JSON invalide et réenregistrement depuis la console.
 - [x] N7 hôte isolé : TCP 22 accessible, 8080 puis 8081 ouverts séparément puis refermés ; règles chargées deux fois.
+- [x] Compilation hors ligne de nftables, Links et tzdata pour la cible ; chargement isolé vérifié.
 - [x] N1 en VM : démarrage câble débranché, rétablissement du lien par QMP, adresse DHCP puis SSH sans intervention dans l’invité.
 - [x] N9 en VM : choix de Paris au menu, refus d’un chemin invalide et persistance après redémarrage avec deux fichiers TZif de test.
-- [ ] N1–N5, N7–N10 : DNS et route DHCP, association et migration Wi-Fi, portail, installation, pare-feu et tzdata cibles, nom local, administration distante.
+- [x] VM de développement : route et DNS DHCP, pare-feu cible et refus de démarrer le réseau sans règles, portail simulé avec Links sans privilèges, tzdata cible et heure de Paris persistante.
+- [ ] N1–N5, N7–N10 : association et migration Wi-Fi, portail réel, installation, nom local, administration distante et contrôles sur image finale.
 - [ ] Essais radio confiés à l’utilisateur : préserver la carte Wi-Fi de l’hôte, utilisée pour Internet.
 
 ## 3.7 — Applications

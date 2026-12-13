@@ -10,8 +10,10 @@ USAGE = {
            "os info | status | config | doctor | monitor | logs | lang fr|en\n"
            "os cpu | gpu | ram | disk | usb | net | ip | wifi | ssh | dev\n"
            "os ai | models | api | services | pkg | install | update | reboot | off"),
-    "net": ("os → Réseau et Wi-Fi : IP, nom, fuseau horaire et pare-feu. API fermée par défaut.",
-            "os → Network and Wi-Fi: IP, name, timezone and firewall. API closed by default.",
+    "net": ("os → Réseau et Wi-Fi : IP, nom, fuseau horaire et pare-feu. API fermée par défaut.\n"
+            "Test de portail captif : sonde HTTP manuelle, puis Links sur confirmation. Q pour quitter.",
+            "os → Network and Wi-Fi: IP, name, timezone and firewall. API closed by default.\n"
+            "Captive portal test: manual HTTP probe, then Links after confirmation. Q to quit.",
             "net firewall | zones | timezone Europe/Paris\n"
             "net status | dns | route | test | portal | hostname NOM\n"
             "net dhcp IFACE | net static IFACE 192.168.1.25/24 192.168.1.1 1.1.1.1"),

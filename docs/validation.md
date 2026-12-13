@@ -7,7 +7,7 @@ Légende : ✔ implémenté · ⬇ compilé · 🖥 testé QEMU · 💻 testé m
 
 ## Essais de développement hors certification
 
-`tests/memory-qemu.py` démarre directement le noyau `0eb2c696…` et le
+Par défaut, `tests/memory-qemu.py` démarre directement le noyau `0eb2c696…` et le
 SquashFS `4c63f403…` avec un initramfs modifié et des disques jetables.
 Les trois premières lignes de chaque `logs/*-qemu.log` identifient les
 artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
@@ -17,15 +17,23 @@ artefacts ; `MEMOIRE.md` conserve les empreintes des campagnes successives.
 | `--profiles` | T24, T37 et T40 CPU, récupération et arrêt borné | GGUF synthétique |
 | `--api` avec `QA_OPENSSL` | HTTPS vérifié, deux clés révoquées (401), nouvelle clé (200) après reboot | CLI OpenSSL cible injecté |
 | `--network` avec `QA_WPA` | Paris persistant, restauration IP, JSON invalide, câble tardif et SSH | WPA cible et deux TZif injectés ; pas de radio |
+| `--network` avec `QA_WPA`, `QA_NET_TARGET`, `QA_NET_KERNEL` | DHCP avec DNS et route, S35nftables, refus de démarrage réseau sans règles, menu pare-feu, Links UID 65534 et redirection 301 → 200, heure de Paris après redémarrage sans TZ | Noyau de développement, SquashFS recomposé, portail simulé sans authentification, aucune radio |
 | `python3 tests/firewall.py` | Menu FR, TCP 22, ouverture puis fermeture des ports API | nftables et noyau **hôte**, espaces réseau isolés |
 | `--api` (T39) | Menu Discussion, HTTPS natif et chat OpenAI, redémarrage et révocation | Client curl, pas de client tiers |
 | `tests/web-chat.py` | Firefox FR/EN, erreur de clé, deux messages, texte HTML littéral et remise à zéro | Serveur HTTP de test sur boucle locale |
 | `--sdk` | Menu FR, pilotes `cc` et `c++`, deux résultats 42, aide EN | SDK et pilotes reconstruits sur DATA puis montés dans la VM |
+| `--access` avec `QA_SUDO_TARGET` | Contrôle des permissions, élévation SSH dans le menu, absence de cache, retour à admin | SquashFS recomposé avec sudo cible |
+| `tests/native-backend.py --intel --plugin …` | Intel HD 630 : deux couches sur deux et KV sur Vulkan0 | Noyau hôte, bibliothèques cibles et module injecté, GGUF synthétique |
 | `tests/native-sdk.sh` | C/libm, C++17, threads, exception, OpenSSL et zlib | Noyau hôte, outils et bibliothèques cibles |
 
-La fixture QEMU neutralise les appels nft car l’ancien noyau n’a pas
-NF_TABLES. Refaire les contrôles avec le vrai S35nftables, vérifier le
-refus de mise en réseau sans règles et tester `/etc/localtime` sans `TZ`.
+Avec l’ancien noyau sans NF_TABLES, les appels nft sont neutralisés.
+Pour les tester, fournir à `--network` le répertoire cible `QA_NET_TARGET`,
+le noyau `QA_NET_KERNEL` et le binaire `QA_WPA`. Ce parcours recompose
+un SquashFS avec les logiciels cibles, charge S35nftables et redirige la
+sonde HTTP du portail vers un serveur local à la VM. Il utilise le réseau
+utilisateur QEMU dans un espace réseau limité à la boucle locale. Le mode
+`restrict=on` de QEMU omet la passerelle DHCP ; l’isolation est donc
+effectuée en dehors de QEMU, après la préparation du disque.
 
 ## A — Sources et squelette
 

@@ -30,6 +30,8 @@ VK_PLUGIN = os.getenv('QA_VK_PLUGIN') if PROFILES else None
 ACCESS = sys.argv[1:] == ['--access']
 SUDO_TARGET = os.getenv('QA_SUDO_TARGET') if ACCESS else None
 NETWORK = sys.argv[1:] == ['--network']
+NET_TARGET = os.getenv('QA_NET_TARGET') if NETWORK else None
+KERNEL = Path(os.environ['QA_NET_KERNEL']) if NET_TARGET else BASE / 'vmlinuz'
 API = sys.argv[1:] == ['--api']
 SDK = sys.argv[1:] == ['--sdk']
 if SDK:
@@ -80,8 +82,13 @@ def fixture(root):
     shutil.copytree(OVERLAY / 'etc/init.d', qa / 'etc/init.d', dirs_exist_ok=True)
     shutil.copytree(OVERLAY / 'usr/lib/nodia', qa / 'usr/lib/nodia', ignore=shutil.ignore_patterns('__pycache__'))
     # This old kernel lacks NF_TABLES. Never treat this as a firewall test.
-    with (qa / 'usr/lib/nodia/sharing.py').open('a') as f:
-        f.write('\ndef check_firewall(): pass\ndef firewall(port=None): pass\n')
+    if NET_TARGET:
+        shutil.copy2(Path(NET_TARGET) / 'etc/init.d/S35nftables', qa / 'etc/init.d')
+        (qa / 'etc/hosts').write_text('127.0.0.1 localhost connectivitycheck.gstatic.com\n')
+        mounts.append('/etc/hosts')
+    else:
+        with (qa / 'usr/lib/nodia/sharing.py').open('a') as f:
+            f.write('\ndef check_firewall(): pass\ndef firewall(port=None): pass\n')
     if PROFILES:
         shutil.copyfile('tests/parallel_requests.py', qa / 'usr/lib/nodia/parallel_requests.py')
         if VK_PLUGIN:
@@ -125,13 +132,13 @@ def fixture(root):
         shutil.copyfile('tests/wifi_profiles.py', qa / 'usr/lib/nodia/wifi_profiles.py')
         # Old SquashFS has no tzdata. Exercise two real TZif files with the
         # same region symlinks as Buildroot, under the injected runtime tree.
-        for zone in ('Etc/UTC', 'Europe/Paris'):
+        for zone in (() if NET_TARGET else ('Etc/UTC', 'Europe/Paris')):
             region = zone.split('/')[0]
             dest = qa / 'zones/posix' / zone
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(Path('/usr/share/zoneinfo') / zone, dest)
             (qa / 'zones' / region).symlink_to('posix/' + region)
-        for script_zone in (qa / 'etc/init.d/S01persist', qa / 'usr/lib/nodia/network.py'):
+        for script_zone in (() if NET_TARGET else (qa / 'etc/init.d/S01persist', qa / 'usr/lib/nodia/network.py')):
             script_zone.write_text(script_zone.read_text().replace('/usr/share/zoneinfo', '/run/qa/zones'))
         if 'QA_WPA' in os.environ:
             shutil.copy2(os.environ['QA_WPA'], qa / 'usr/sbin/wpa_supplicant')
@@ -211,10 +218,32 @@ def ssh_closed(root):
     print('New SSH connection blocked:', result.stderr.decode().splitlines()[0], flush=True)
 
 
+def isolate_network():
+    # Enter after fakeroot has restored the image's multiple UIDs.
+    import ctypes
+    uid, gid = os.getuid(), os.getgid()
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.unshare(0x10000000 | 0x40000000):  # CLONE_NEWUSER | CLONE_NEWNET
+        raise OSError(ctypes.get_errno(), 'unshare user/network')
+    Path('/proc/self/setgroups').write_text('deny')
+    Path('/proc/self/uid_map').write_text(f'0 {uid} 1\n')
+    Path('/proc/self/gid_map').write_text(f'0 {gid} 1\n')
+    if socket.if_nameindex() != [(1, 'lo')]:
+        sys.exit('Unexpected network interface in test namespace')
+    run('ip', 'link', 'set', 'lo', 'up')
+
+
 def boot(root, table, phase, log, password):
+    # Restricted slirp omits the gateway and DNS options in DHCP replies.
+    # Only allow normal DHCP inside a dedicated loopback-only namespace.
+    restrict = 'on'
+    if NET_TARGET:
+        if socket.if_nameindex() != [(1, 'lo')]:
+            sys.exit('QA_NET_TARGET requires an isolated loopback-only network namespace')
+        restrict = 'off'
     args = ['-accel', 'tcg', '-cpu', 'qemu64', '-m', '4096', '-smp', '2', '-machine', 'q35',
-            '-display', 'none', '-serial', 'stdio', '-no-reboot', '-kernel', str(BASE / 'vmlinuz'),
-            '-initrd', str(root / 'fixture.gz'), '-netdev', f'user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:{PORT}-:22',
+            '-display', 'none', '-serial', 'stdio', '-no-reboot', '-kernel', str(KERNEL),
+            '-initrd', str(root / 'fixture.gz'), '-netdev', f'user,id=n,restrict={restrict},hostfwd=tcp:127.0.0.1:{PORT}-:22',
             '-device', 'virtio-net-pci,netdev=n']
     if phase == 'network-fallback':
         args.extend(['-S', '-qmp', f'unix:{root}/qmp,server=on,wait=off'])
@@ -415,6 +444,36 @@ def boot(root, table, phase, log, password):
                     cmd('api test Once', 'tokens: 8')
                 else:
                     print('HTTPS with verified certificate and two distinct keys OK', flush=True)
+            if NET_TARGET:
+                cmd('net check-firewall')
+                cmd('net firewall', 'policy drop')
+                cmd('net zones | grep -x Europe/Paris')
+                if phase == 'network':
+                    cmd('net route', 'default via 10.0.2.2')
+                    cmd('net dns', 'nameserver 10.0.2.3')
+                    cmd('nft delete table inet iaos')
+                    cmd('/etc/init.d/S40network start', 'network disabled', False)
+                    cmd('/etc/init.d/S35nftables start', 'OK')
+                    cmd('net check-firewall')
+                    cmd('mkdir -p /run/web/generate_204 && echo QA_PORTAL_OK >/run/web/generate_204/index.html')
+                    cmd('python3 -m http.server 80 -b 127.0.0.1 -d /run/web >/run/http.log 2>&1 & echo $! >/run/http.pid')
+                    vm.sendline(b'os')
+                    for label, keys in [('Choisissez', b'+++++\r'), ('profils Wi-Fi', b'+'*18+b'\r'),
+                                        ('policy drop', b'\r'), ('profils Wi-Fi', b'+'*13+b'\r'),
+                                        ('[oui/non]', b'oui\r'), ('QA_PORTAL_OK', b'\rQ'),
+                                        ('pour revenir au menu', b'\r'), ('profils Wi-Fi', b'\x1b'),
+                                        ('Choisissez', b'\x1b')]:
+                        vm.expect_exact(label.encode(), timeout=40)
+                        if label == 'QA_PORTAL_OK':
+                            run('ssh', *ssh_args(root),
+                                '''grep "^Uid:" /proc/$(pidof links | cut -d' ' -f1)/status | grep -w 65534''')
+                        vm.send(keys)
+                    vm.expect_exact(b'# ')
+                    cmd('kill "$(cat /run/http.pid)"')
+                    # SimpleHTTPRequestHandler redirects directory URLs to a trailing slash.
+                    cmd("grep -E 'GET /generate_204 HTTP/[^ ]+\" 301' /run/http.log")
+                    cmd("grep -E 'GET /generate_204/ HTTP/[^ ]+\" 200' /run/http.log")
+                    print('DHCP, nftables menu and local Links portal OK', flush=True)
             if phase == 'network-fallback':
                 cmd('net status', '10.0.2.15/24')
                 cmd('test -n "$(pidof udhcpc)"')
@@ -437,16 +496,21 @@ def boot(root, table, phase, log, password):
                                         ('profils Wi-Fi', b'+++++++\r'), ('SSID', b'QA Guest\r'),
                                         ('Réseau caché', b'\r'), ('pour revenir au menu', b'\r'),
                                         ('profils Wi-Fi', b'+' * 19 + b'\r'),
-                                        ('Choisir le fuseau horaire', b'+\r'), ('pour revenir au menu', b'\r'),
+                                        ('Choisir le fuseau horaire', b'\r' if NET_TARGET else b'+\r'), ('pour revenir au menu', b'\r'),
                                         ('profils Wi-Fi', b'\x1b'), ('Choisissez', b'\x1b')]:
                         vm.expect_exact(label.encode(), timeout=30)
                         vm.send(keys)
                     vm.expect_exact(b'# ')
+                    if NET_TARGET:
+                        cmd('net timezone', 'Africa/Abidjan')
+                        cmd('net timezone Europe/Paris')
                     cmd('wifi country FR')
                     cmd('wifi priority "QA Guest" 23')
                     cmd('python3 -I /usr/lib/nodia/wifi_profiles.py', 'WPA_CONFIG_OK')
                     cmd('net timezone ../etc/passwd', 'Fuseau horaire inconnu', False)
                 cmd('net timezone', 'Europe/Paris')
+                if NET_TARGET:
+                    cmd('unset TZ; date +%Z | grep -Ex "CEST|CET"')
                 cmd('TZ=:/run/localtime date +%Z | grep -Ex "CEST|CET"')
                 cmd('hostname', 'nodia-qa')
                 cmd('wifi list', 'QA Guest')
@@ -775,9 +839,28 @@ with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.
             mksquashfs "$1/tree" "$1/rootfs.squashfs" -noappend -no-progress -processors 2 -comp zstd
         ''', 'sdk', root, squash, SUDO_TARGET)
         squash = root / 'rootfs.squashfs'
-    for path in [BASE / 'vmlinuz', squash, root / 'fixture.gz']:
+    if NET_TARGET:
+        run('fakeroot', 'bash', '-ec', '''
+            unsquashfs -no-progress -processors 2 -d "$1/tree" "$2"
+            cp -a "$3/usr/share/zoneinfo" "$1/tree/usr/share/"
+            cp -a "$3/usr/lib"/lib{mnl,nftnl,nftables}.so* "$1/tree/usr/lib/"
+            cp "$3/usr/bin/links" "$1/tree/usr/bin/"
+            cp "$3/usr/sbin/nft" "$1/tree/usr/sbin/"
+            cp board/aios/overlay/etc/nftables.conf "$1/tree/etc/"
+            ln -sfn /run/localtime "$1/tree/etc/localtime"
+            ln -sfn /run/timezone "$1/tree/etc/timezone"
+            mksquashfs "$1/tree" "$1/rootfs.squashfs" -noappend -no-progress -processors 2 -comp zstd
+        ''', 'net', root, squash, NET_TARGET)
+        squash = root / 'rootfs.squashfs'
+    for path in [KERNEL, squash, root / 'fixture.gz']:
         with path.open('rb') as f:
             log.write(f'{path.name} {hashlib.file_digest(f, "sha256").hexdigest()}\n'.encode())
+    if NET_TARGET:
+        qa = root / 'initfs/qa'
+        for entry in sorted(qa.rglob('*')):
+            if not entry.is_symlink() and entry.is_file():
+                with entry.open('rb') as stream:
+                    log.write(f'qa/{entry.relative_to(qa)} {hashlib.file_digest(stream, "sha256").hexdigest()}\n'.encode())
     table = disk(root / 'system', 24, [('BIOS_BOOT', 2), ('ESP', 128), ('SYS_A', 600),
                                       ('SYS_B', 600), ('CFG', 256), ('DATA', 0)])
     disk(root / 'blank', 24, [])
@@ -816,6 +899,8 @@ with tempfile.TemporaryDirectory(dir='work') as folder, open(f'logs/{name}-qemu.
     if SDK:
         phases = ('sdk',)
     if NETWORK:
+        if NET_TARGET:
+            isolate_network()
         phases = ('network', 'network-reboot', 'network-fallback')
     if API:
         previous_keys = []

@@ -463,3 +463,39 @@
   authentifié comme aios), refus du mauvais mot de passe admin, UID 0,
   sudo -n refusé ensuite, deux parcours SSH du menu et retour à admin.
   Ancien SquashFS recomposé avec sudo ; à refaire sur l’image finale.
+
+### Réseau — paquets de développement
+
+- Compilation isolée sans réseau, copie de la toolchain existante :
+  `logs/net-packages.log` code 0. SHA256 de Links 2.30
+  `6a0e21c068c44ee26f1bb4580e503d9868dcaf67077d7a3a25f703eb81751794`,
+  nftables 1.1.7 `da2974876a25bd992b085632ce625cac3579261404f504415c9ab99fbb99f604`,
+  Europe/Paris `ab77a1488a2dd4667a4f23072236e0d2845fe208405eec1b4834985629ba7af8`.
+  Dans bwrap isolé avec `output-cpu/target` : versions et CET, code 0.
+  Links avertit si HOME inexistant ; création d’un HOME temporaire pour
+  le navigateur lancé sans privilèges. Validation interactive à faire.
+- Revue indépendante : ajout des empreintes des fichiers injectés, contrôle
+  de la redirection HTTP 301 puis 200 du serveur local dans le banc VM.
+  Tests hôte code 0 : SquashFS témoin privé de network.py refusé pour
+  module absent ; erreurs curl simulées 6, 7 et 28 distinguées en français.
+  Authentification sur un portail réel non vérifiée.
+- Noyau de développement 6.18.66, `logs/net-kernel.log` code 2 :
+  l’outil hôte `certs/extract-cert` recevait le chemin de libcrypto du
+  sysroot cible via le pkg-config Buildroot. Reprise avec
+  `HOSTPKG_CONFIG=/usr/bin/pkg-config`, compilateur croisé par chemin
+  absolu et PATH hôte. Test réseau QEMU conditionné au succès du noyau.
+- Reprise réussie, `logs/net-kernel-retry.log` code 0, Linux 6.18.66
+  SHA256 `0ec065e19e0f913b10aad517d54bc15baf26a17bd5edd9c06a4cd7a082dc3ffe`.
+  Premier test sans passerelle DHCP sous slirp restreint ; deux échecs
+  de restauration des UID en isolant avant fakeroot. Isolation réseau
+  déplacée après création du disque, boucle locale seule. Premier essai
+  Links arrêté sur le dialogue d’accueil ; validation puis Q.
+- `tests/memory-qemu.py --network` avec QA_NET_KERNEL, QA_NET_TARGET et
+  QA_WPA : `logs/network-target5.log` code 0, trois démarrages réussis.
+  SHA256 `logs/network-qemu.log` :
+  `386bd3a4f3721a9b8f5fcfd55d90ea56236c17980beb3cd5109ba85747185693`.
+  SquashFS recomposé `37b3614f127d1533ce66479dc95069390552af262238f33dfa36e1e2eaa8b2cc`.
+  Route et DNS DHCP, nftables actif, démarrage réseau refusé sans table,
+  Links UID 65534 et redirection locale 301 → 200, Paris persistant sans
+  variable TZ, câble tardif, SSH. Ni radio ni portail réel, à rejouer
+  sur les images finales.

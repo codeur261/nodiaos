@@ -30,7 +30,12 @@ while IFS= read -r entry; do
 done <<EOF
 $files
 EOF
-for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/share/zoneinfo/posix/Etc/UTC \
+for src in board/aios/overlay/usr/lib/nodia/*.py; do
+    path=${src#board/aios/overlay/}
+    printf '%s\n' "$files" | grep -Fxq "squashfs-root/$path" || fail "module IAOs absent : $path"
+done
+for path in usr/sbin/nft etc/init.d/S35nftables usr/bin/openssl usr/bin/links \
+            usr/share/zoneinfo/posix/Etc/UTC usr/share/zoneinfo/posix/Europe/Paris \
             opt/aios-sdk/sysroot/usr/lib/libc_nonshared.a \
             opt/aios-sdk/sysroot/usr/lib/libpthread.a; do
     unsquashfs -l "$image" "$path" | grep -Fxq "squashfs-root/$path" || fail "$path absent"
