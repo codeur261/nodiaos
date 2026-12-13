@@ -5,7 +5,7 @@
 ```sh
 # Build
 make cpu                         # socle sans Vulkan
-make full                        # CPU + Vulkan (non certifié)
+make full                        # CPU + Vulkan
 JOBS=2 make cpu                  # limiter la RAM
 scripts/build.sh cpu|full
 
@@ -225,8 +225,8 @@ update rollback
 
 ## Limites actuelles
 
-- Aucun test sur PC physique.
-- Images Vulkan non certifiées ; `libggml-vulkan` absent au dernier essai.
-- Live/netboot et rollback A/B à revalider sur images courantes.
+- Aucun test sur PC physique complet.
+- Vulkan validé sur Intel HD 630 ; AMD et matériel varié à vérifier.
+- Netboot et rollback A/B à revalider sur images courantes.
 - Reproductibilité bit-à-bit non démontrée.
-- Accès `admin`/`sudo` implémenté, non compilé/testé sur image courante.
+- Accès `admin`/`sudo` validé sous QEMU.

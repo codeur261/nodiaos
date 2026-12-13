@@ -123,9 +123,9 @@ pas proposée pour un modèle de la bibliothèque externe en lecture seule.
 Les deux fichiers ne constituent pas une transaction unique : si le second
 transfert échoue, le premier peut rester installé. La sélection précédente
 est conservée. Un en-tête GGUF valide ne prouve pas l’adéquation du projecteur
-au modèle. Les collisions de noms, les liens symboliques de compagnons et
-la vérification des fichiers déjà présents lors d’une reprise partielle
-font l’objet des objections de la [revue statique](review-models-2026-12-13.md).
+au modèle. Les collisions de noms, les liens symboliques de compagnons et la
+vérification des fichiers déjà présents lors d'une reprise partielle
+restent des cas à vérifier.
 Le chargement vision réel reste à vérifier ; la présence de l’option dans
 la commande ne constitue pas une validation multimodale.
 
@@ -204,14 +204,11 @@ signale et retourne avant ces mesures.
 
 ### État de validation de ces ajouts
 
-Implémenté dans les sources ; compilation et banc `--profiles` annoncés
-par OpenCode, non certifiés par cette revue du dépôt. Le test hôte isolé
+Implémenté dans les sources. Le test hôte isolé
 `tests/chat-template-recovery.py` couvre la réparation persistante globale
-et par modèle, serveur arrêté et redémarrage simulé. Il ne lance pas
-llama-server. Aucune nouvelle compilation ni VM n’est lancée par cette
-intervention. Les tests QEMU doivent être rattachés aux artefacts exacts ;
-vision réelle, modèle d’embeddings représentatif et validation physique
-de ces parcours restent à vérifier.
+et par modèle, serveur arrêté et redémarrage simulé ; il ne lance pas
+llama-server. La vision réelle, un modèle d’embeddings représentatif et la
+validation physique de ces parcours restent à vérifier.
 
 ## Vulkan (étape D)
 

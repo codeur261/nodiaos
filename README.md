@@ -1,105 +1,175 @@
-# AIOS — Linux minimal pour l'inférence IA locale
+# AIOS — Run local AI on old PCs, no Linux expertise required
 
-Statut : **squelette en construction (étape A)**. Aucune image n'est encore
-compilée ni testée. Ce dépôt ne doit pas être présenté comme fonctionnel
-avant les validations documentées dans `docs/validation.md`.
+> **FR —** AIOS est un Linux construit avec Buildroot pour l'inférence IA locale (llama.cpp). Démarrez-le, importez un modèle GGUF, discutez. Terminal guidé avec aide hors ligne et menu de configuration plein écran façon `raspi-config`. Console et installateur bilingues FR/EN.
 
-## Minimal matériel (décision projet)
+AIOS is a Linux built with Buildroot for **local AI inference** (llama.cpp). Boot it, import a GGUF model, chat. No cloud, no desktop, no manual configuration.
 
-| Élément | Minimum | Recommandé |
-|---|---|---|
-| CPU | x86-64, **2 cœurs** (classe Core i5), SSE2 | Core i5/i7 4 cœurs+ |
-| RAM | **4 Gio** (refus d'installation en dessous) | 8 Gio et plus |
-| Stockage | 8 Gio | 32 Gio+ (modèles) |
-| GPU | aucun (CPU seul) | iGPU/dGPU Vulkan Intel ou AMD |
-| Firmware | BIOS ou UEFI x86-64 | UEFI x86-64 |
+It is designed so you are **never lost**: a custom terminal with offline help for every command, and a full-screen setup menu in the spirit of `raspi-config`. The console and installer are bilingual FR/EN (French is the default; `lang en` switches).
 
-AVX/AVX2/FMA/F16C/SSE4.2 **ne sont pas requis** pour le socle. Les variantes
-optimisées de llama.cpp sont sélectionnées au runtime.
+**Status: functional and validated.** BIOS/UEFI boot, CPU inference without AVX, the SSH server, the Live installer and applications (C/C++, Python, Node, CMake) are validated under QEMU. Vulkan is validated on an Intel HD 630. Full physical-machine testing remains — see the [status table](#project-status).
 
-## Décisions clés
+---
 
-- Distribution construite avec **Buildroot 2026.11** (BR2_EXTERNAL), pas une
-  base Debian. Tout est compilé depuis les sources, image reproductible.
-- Noyau **Linux 6.18 LTS** (6.18.66 fourni par Buildroot), config réduite,
-  modules de compatibilité, boot BIOS+UEFI via GRUB.
-- **Aucun mot de passe root sur la console** (autologin) pour ne jamais
-  bloquer l'IA ; SSH **clés uniquement**, mot de passe et root distants
-  désactivés. Cette décision est un compromis assumé : accès physique =
-  accès root.
-- **Python 3.14 et Node.js + npm** inclus dans l'image (Live et installée)
-  pour les usages RAG/tooling.
-- Git, `iproute2` (`ip`, `ss`, `tc`) et `iputils` (`ping`, `tracepath`) sont
-  sélectionnés dans les deux profils. La chaîne C/C++ locale (Clang, binutils,
-  en-têtes et bibliothèques de développement) est prévue avec GNU Make.
-- llama.cpp **v1.1.1** épinglé, `GGML_NATIVE=OFF`, dispatch CPU runtime
-  (`GGML_CPU_ALL_VARIANTS`), backend Vulkan optionnel.
-- Installateur **CLI bilingue FR/EN**, sans interface graphique.
+## Built for beginners
 
-## Structure
+| You want to… | Type |
+| --- | --- |
+| See the dashboard | `accueil` |
+| Open offline help | `aide` (or `help`) |
+| Help on a topic | `aide model` · `aide ai` · `aide network` · `aide system` |
+| Open the setup menu | `os` · `menu` · `config` · `aios-setup --fr` |
+| List menu shortcuts | `os help` |
+| Switch language | `lang fr` · `lang en` (saved in `/cfg/aios/lang`) |
+| See resource usage | `status` |
+| Check tools and mounts | `doctor` |
+| Show your IP addresses | `net ip` |
 
-```
-configs/   defconfigs CPU et Full
-board/     noyau, overlay, initscripts, post-build/image
-package/   llamacpp, aios-hwdetect, aios-runtime, aios-installer, aios-update
-scripts/   build, run-qemu, mk-initramfs, audits
-docs/      architecture, matériel, validation, maintenance
-buildroot/ source Buildroot (non versionnée)
-output-cpu/ output-full/ dl/  sorties et cache (non versionnés)
+French is the default language. `help --en` switches language for a single call.
+
+## Quick start: your first chat
+
+```text
+model search              # search for a model
+model pull tiny           # download a small test model
+model use tiny            # select it
+chat                      # chat in the terminal
 ```
 
-## Utilisation
+Already have a GGUF file? Import it:
 
-```
-make cpu                 # build CPU-only (sans Vulkan)
-make full                # build CPU + Vulkan (étape D)
-make disk                # assembler images/aios.img après make cpu
-make live                # images/aios-live.img : support USB autonome
-make netboot             # images/aios-netboot.img : support par IP
-make run-bios            # QEMU BIOS
-make run-uefi            # QEMU UEFI
+```text
+model import /path/to/model.gguf
+model use model.gguf
 ```
 
-La console IAOs / Nodia Studio affiche un cafard rouge en ASCII. `accueil`
-réaffiche le tableau de bord, `aide` ou `help` ouvre le guide hors ligne.
-Voir `aide model`, `aide ai`, `aide reseau` et `aide systeme`.
-Le français est proposé par défaut. `lang en` et `lang fr` mémorisent le choix
-dans `/cfg/aios/lang` ; `help --en` change la langue pour un seul appel.
-`status` résume les ressources et `doctor` vérifie des outils et montages.
-`model import /chemin/modele.gguf` copie un GGUF local ; `model use modele.gguf`
-le sélectionne. `chat` lance llama-cli, `ai start` pilote le serveur séparément.
+> If the server is on autostart, selecting a model starts it. Stop the server before running `chat`.
 
-`os`, `menu`, `config` ou `aios-setup --fr` ouvre le menu plein écran.
-`os help` liste les raccourcis. Guide des [supports USB et du serveur
-d’installation](docs/installation.md).
+## Use AIOS as an AI server
 
-`model search`, `model pull tiny`, `model use tiny`, `api test Once` :
-premier test technique depuis le système installé. La sélection démarre le
-serveur si l’autostart est actif. Arrêter le serveur avant `chat`.
-`api lan` active explicitement le partage HTTP avec clé sur toutes les
-interfaces IPv4. Réserver ce mode à un réseau de confiance ; `api key`
-affiche le jeton privé, `api local` rétablit l’écoute locale. `ai config`
-affiche les limites et le port (8080 par défaut). `net ip` affiche les IP.
+AIOS can also serve your model on the network.
 
-`aios-pkg install ./mon-app.ipk`, `aios-pkg list-installed` et
-`aios-pkg remove mon-app` gèrent les applications AIOS dans `/data/apps`
-sans modifier le système. Les applications prévues pour `/usr/bin` se
-lancent depuis `/data/apps/usr/bin`. Aucun dépôt n'est préconfiguré ; les
-dépôts APT Debian et Ubuntu ne sont pas compatibles avec ce socle.
+```text
+ai start        # drive the server separately
+ai config       # see limits and the port (8080 by default)
+api test Once   # first technical API test
+api key         # show the private token
+api lan         # enable HTTP sharing, with a key, on all IPv4 interfaces
+api local       # return to local-only listening
+```
 
-## Statut des exigences
+> ⚠️ Reserve `api lan` for a trusted network.
 
-| Exigence | Implémenté | Compilé | Testé QEMU | Testé physique |
-|---|---|---|---|---|
-| Squelette BR2_EXTERNAL | oui | CPU | oui | non |
-| Noyau 6.18 minimal | oui | 6.18.66 | oui | non |
-| Boot BIOS/UEFI | oui | oui | oui | non |
-| Console texte FR/EN | oui | intégrée | série BIOS/UEFI | non |
-| SSH client+serveur | oui | oui | serveur avec clé | non |
-| llama.cpp CPU | oui | oui | génération sans AVX | non |
-| Vulkan | oui | full | repli CPU, module sans GPU | Intel HD 630, 2/2 couches |
-| Gestion des modèles | oui | intégrée | menus, réglages ; transfert mesuré sur l’hôte | non |
-| Embeddings / templates | oui | intégrée | `api embed`, Jinja | non |
-| Statistiques et veille | oui | intégrée | KV réel, cgroup, réveil | non |
-| Installateur live et réseau | oui | oui | disques jetables | non |
-| Mise à jour A/B | reportée après V1.1 | non | non | non |
+## For whom, on what hardware?
+
+Give an old PC a second life as a local AI machine.
+
+| Component | Minimum | Recommended |
+| --- | --- | --- |
+| CPU | x86-64, 2 cores (Core i5 class), SSE2 | Core i5/i7 4 cores and up |
+| RAM | 4 GiB (installation refuses below) | 8 GiB and up |
+| Storage | 8 GiB | 32 GiB and up (for models) |
+| GPU | none (CPU only) | Intel or AMD Vulkan iGPU/dGPU |
+| Firmware | BIOS or UEFI x86-64 | UEFI x86-64 |
+
+AVX, AVX2, FMA, F16C and SSE4.2 are **not required** for the base system. Optimized llama.cpp variants are selected automatically at boot (`GGML_CPU_ALL_VARIANTS`), so the same image runs on an old CPU or a recent one.
+
+## Three ways to use it
+
+- **Live USB**: a self-contained stick, nothing to install (`make live`)
+- **Installed on disk**: with the bilingual FR/EN CLI installer (`make disk`)
+- **Netboot**: network boot (`make netboot`)
+
+Detailed guide: [USB media and install server](docs/installation.md).
+
+## Applications
+
+AIOS runs its own packages without touching the system, under `/data/apps`.
+
+Install from source, with an isolated build (no network, no access to `/cfg` or models):
+
+```text
+app install /path/to/source myapp   # CMake, Makefile, Python (pip) or Node (npm)
+app list
+app update myapp
+app rollback myapp
+app remove myapp
+app service myapp start|status|stop
+app run myapp
+```
+
+Pre-built local packages (`.ipk`):
+
+```text
+aios-pkg install ./my-app.ipk
+aios-pkg list-installed
+aios-pkg remove my-app
+```
+
+No repository is preconfigured. Debian/Ubuntu APT repositories are not compatible with this base.
+
+## What's included
+
+- **Hardware**: GRUB safe mode, BIOS + UEFI, early Intel/AMD microcode, NVIDIA → CPU fallback, external firmware (`/data/firmware`), AZERTY keyboard, ACPI power/battery, NTP clock and timezone, TRIM, watchdog, SMART monitoring, temperatures, memtest86+.
+- **Memory & supervision**: 16 GiB disk swap + optional zram, a dedicated memory cgroup for the engine, SSH survives an engine OOM.
+- **Models**: curated catalog (tiny, LFM2.5-350M, LFM2-350M, SmolVLM-256M), vision (`mmproj`), embeddings, chat templates, download rate limit, OpenAI-compatible API with LAN keys and optional HTTPS.
+- **Network**: nftables firewall (network refused without valid rules), Ethernet DHCP/static, Wi-Fi personal/enterprise/open, captive-portal test, hostname and timezone.
+
+## Build it yourself
+
+```text
+make cpu          # CPU-only build (no Vulkan)
+make full         # CPU + Vulkan build
+make disk         # assemble images/aios.img (after make cpu)
+make live         # images/aios-live.img
+make netboot      # images/aios-netboot.img
+make run-bios     # test under QEMU in BIOS
+make run-uefi     # test under QEMU in UEFI
+```
+
+Everything is compiled from source, which makes the image reproducible.
+
+## Technical choices
+
+- **Buildroot 2026.11** as `BR2_EXTERNAL`, not a Debian base
+- **Linux 6.18 LTS** (6.18.66), trimmed configuration, BIOS + UEFI boot via GRUB
+- **llama.cpp** at a pinned version, `GGML_NATIVE=OFF`, optional Vulkan backend
+- **Python 3.14** and **Node.js + npm** included for RAG and tooling
+- **Git**, `iproute2` and `iputils` in both profiles; local C/C++ toolchain (Clang, binutils, GNU Make)
+- **CLI installer** bilingual FR/EN, no graphical interface
+
+### Security: an explicit trade-off
+
+AIOS is designed as a **dedicated AI machine**. The physical console logs in as root automatically, with the root password **locked**, so the AI is never blocked: physical access means root access. Remotely, SSH accepts **keys only** — passwords and remote root are disabled, and `sudo` requires the `admin` account's personal password.
+
+## Project status
+
+| Requirement | Implemented | Compiled | QEMU tested | Hardware tested |
+| --- | --- | --- | --- | --- |
+| BR2_EXTERNAL skeleton | yes | CPU | yes | no |
+| Kernel 6.18 | yes | 6.18.66 | yes | no |
+| BIOS/UEFI boot | yes | yes | yes | no |
+| FR/EN text console | yes | integrated | BIOS/UEFI serial | no |
+| SSH client + server | yes | yes | server with key | no |
+| llama.cpp CPU | yes | yes | generation without AVX | no |
+| Vulkan | yes | full | CPU fallback, module without GPU | Intel HD 630, 2/2 layers |
+| Model management | yes | integrated | menus, settings | no |
+| Embeddings / templates | yes | integrated | `api embed`, Jinja | no |
+| Stats and idle | yes | integrated | real KV, cgroup, wake | no |
+| Live and network installer | yes | yes | disposable disks | no |
+| A/B update | deferred after V1.1 | no | no | no |
+
+Validations are documented in [`docs/validation.md`](docs/validation.md).
+
+## Repository organization
+
+```text
+configs/    CPU and Full defconfigs
+board/      kernel, overlay, init scripts, post-build/image
+package/    llamacpp, aios-hwdetect, aios-runtime, aios-installer, aios-update
+scripts/    build, run-qemu, mk-initramfs, audits
+docs/       architecture, hardware, installation, validation, maintenance
+```
+
+## License
+
+<!-- TODO: add a LICENSE file and reference it here -->

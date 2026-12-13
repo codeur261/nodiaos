@@ -12,7 +12,7 @@ enregistrée. Les messages d'erreur sont bilingues.
 
 ## 1. Accès
 
-Modèle cible (AGENTS.md, PLAN.md D23) :
+Modèle d'accès :
 
 | Accès | Commande / condition |
 |---|---|
@@ -357,9 +357,8 @@ dev new node MONPROJET   # index.js
 dev new cpp MONPROJET    # main.cpp
 ```
 
-> `dev new` est implémenté, mais la compilation native dans l'image n'a
-> jamais été validée (en-têtes/libc/cmake manquants dans l'ancien SDK).
-> Voir `docs/audit.md` et `PLAN.md` (C1–C12).
+> `dev new` est implémenté. La compilation native C/C++, Python, Node et
+> CMake est validée sous QEMU (`tests/apps-qemu.py`).
 
 ## 10. Mémoire et swap — `ram swap`
 
@@ -469,8 +468,8 @@ tests pour couper QEMU rapidement.
 
 ## 16. Ajouter une commande utilisateur (règle projet)
 
-Depuis la mise à jour d'`AGENTS.md`, une nouvelle fonction destinée à
-l'utilisateur n'est pas close par une simple commande. Checklist :
+Une nouvelle fonction destinée à l'utilisateur n'est pas close par une
+simple commande. Checklist :
 
 1. **Parcours dans `os`** : la fonction doit être accessible depuis le menu
    `os`/`aios-setup` sans saisir de commande.

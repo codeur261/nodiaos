@@ -171,7 +171,7 @@ le moniteur série.
 
 ## 6. Accès SSH à l'invité
 
-Modèle cible (AGENTS.md, PLAN.md D23) : SSH est réservé au compte `admin`
+SSH est réservé au compte `admin`
 par clé publique ; `root` et `aios` ne se connectent jamais à distance ;
 `sudo` demande le mot de passe personnel de `admin`.
 
@@ -181,8 +181,7 @@ Depuis l'hôte, une fois une clé `admin` installée :
 ssh -p 2222 admin@127.0.0.1
 ```
 
-État du code à la rédaction (implémenté, non compilé/testé sur image
-courante) :
+Configuration effective (validée sous QEMU) :
 
 - `sshd_config` : `AllowUsers admin`, `PermitRootLogin no`,
   `PasswordAuthentication no`, `AuthenticationMethods publickey`, clés lues
