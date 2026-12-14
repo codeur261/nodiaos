@@ -856,3 +856,28 @@ consigne : signaler les téléchargements sans attendre d'autorisation.
   `disk-full` code 0 ; `apps-full` interrompu volontairement (-2) au calcul
   SHA avant la VM. Relancer les timers, puis `python3 work/qualify-full.py
   apps console live bios uefi inference`. Nouveau Live non encore assemblé.
+- 14 décembre — reconstruction propre depuis zéro (après suppression de
+  `output-cpu` et des images) : `defconfig` + build Full `-j4`. Le premier
+  lancement a été coupé par un timeout de 3 h (build complet : toolchain
+  glibc + LLVM hôte puis cible + clang + tout le système, ~6 h sur 4 cœurs) ;
+  reprise incrémentale sans perte. Artefacts : `vmlinuz` 8,3 Mio,
+  `initramfs.cpio.gz` 19 Mio, `rootfs.squashfs` 288 Mio, `mt86plus` 158 Kio.
+- Validation complète de l'image finale (tous code 0) : `check-rootfs`,
+  `disk-full`, `live-full`, `live-hash`, `apps-full` (C/C++, Python, Node,
+  CMake, service supervisé avec 2 relances), `qemu-full-{bios,uefi}`,
+  `live-{bios,uefi}`, `inference-full` (CPU sans AVX ni SSE4.2, API LAN
+  401/200, mode sans échec).
+- Images finales : `aios.img` SHA256
+  `436e7dfe7db4ebc72e3103b904712c3cf060909e43e0d40c7f5bf2520de83e9f` ;
+  `aios-live.img` (520 093 696 octets) SHA256
+  `272c75b44ae81812d6d861353dbe9f96f5ac0e6c8b64d603e00ad89375aa6895`.
+- Clé USB `/dev/sdb` écrite avec l'image Live finale et vérifiée (relecture
+  SHA identique). Prête pour l'essai physique.
+- Git : dépôt public `https://github.com/codeur261/nodiaos` (compte
+  `codeur261`). Historique (15 commits) réécrit à l'auteur `codeur261`,
+  `.opencode/agents` retiré et ignoré. Documentation nettoyée : suppression
+  de `docs/audit.md`, `docs/review-models-*.md`, `docs/3.{2,6,7,9-3.10}-*.md`
+  (journaux internes), retrait des références d'agent (« un autre agent »,
+  « GPT-6.1 Terra », « OpenCode », « AGENTS.md/PLAN.md »), README réécrit en
+  anglais d'abord avec le modèle d'accès exact et les fonctionnalités.
+  Commits `9868aa9` (V1.1), `0bbfa78` (documentation).
