@@ -225,7 +225,7 @@ update rollback
 
 ## Limites actuelles
 
-- Aucun test sur PC physique complet.
+- Test physique signalé fonctionnel sur une Surface Tab (rapport utilisateur, non instrumenté) ; matrice matérielle complète restante.
 - Vulkan validé sur Intel HD 630 ; AMD et matériel varié à vérifier.
 - Netboot et rollback A/B à revalider sur images courantes.
 - Reproductibilité bit-à-bit non démontrée.

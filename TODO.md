@@ -20,14 +20,14 @@ et interface web. Aucun autre service d’inférence requis.
 | 3.3 Mémoire et swap | Tests de développement réussis | [Détail ci-dessous](#33--mémoire-et-swap) |
 | 3.4 Moteur IA, KV, contexte, API | Validé QEMU | `inference-full` code 0 sur image finale : CPU sans AVX, API LAN 401/200, mode sans échec |
 | 3.5 Réseau, Wi-Fi, SSH | QEMU validé | pare-feu, Wi-Fi, SSH par clé, sudo validés sous QEMU ; radio physique à l’utilisateur |
-| 3.2 Matériel et démarrage | QEMU validé | consoles BIOS/UEFI et mode sans échec sur `436e7dfe…` ; matériel réel à vérifier |
+| 3.2 Matériel et démarrage | QEMU + retour utilisateur | consoles BIOS/UEFI et mode sans échec sur `436e7dfe…` ; démarrage/fonctionnement signalé sur Surface Tab (rapport utilisateur), matrice matérielle complète à compléter |
 | 3.6 Installation Live et par IP | QEMU validé (BIOS + UEFI) | `live-{bios,uefi}` code 0 sur image finale : installation, redémarrage, hostname, Wi-Fi |
 | 3.7 SDK et installateur automatique de sources | QEMU validé | C/C++, Python, Node, CMake et service supervisé (2 relances) passés sur image finale |
 | 3.8 Mise à jour et récupération | Reporté après la V1.1 | U1–U8 hors livraison |
 | 3.9–3.10 Menu, documentation, confidentialité | QEMU validé | parcours `os`, aide FR/EN et absence de secrets vérifiés sur image finale |
 | 3.11 Gel et sources | Partiel | Refaire au gel (double build propre + hash). |
 | Tests et livraison Git | Partiel | Dépôt public `codeur261/nodiaos` ; reste : double build propre comparé et contrôle indépendant |
-| Installation physique | Clé prête | Image finale `272c75b4…` écrite et vérifiée sur `/dev/sdb` ; essai utilisateur à faire |
+| Installation physique | Testé (rapport utilisateur) | Image V1.1.1 `41901c95…` écrite/vérifiée sur `/dev/sdb` ; démarrage/fonctionnement signalé sur Surface Tab (rapport utilisateur), détails non journalisés |
 
 ## 3.3 — Mémoire et swap
 
@@ -94,7 +94,8 @@ initramfs de test incorporant les scripts actuels, disques virtuels temporaires.
 ## 3.2 — Matériel (H1–H13)
 
 - [x] Code écrit : GRUB mode sans échec, drapeau MBR, microcode précoce, repli CPU NVIDIA, firmware `/data/firmware`, clavier AZERTY, alimentation, horloge, TRIM, watchdog, SMART, températures, memtest. Revue : décimale thermique, secteur `online`, sous-chemin firmware, persistance SMART, marqueur safe mode consommé, étiquette ESP — corrigés.
-- [ ] Compilation, puis QEMU BIOS/UEFI et matériel physique de chaque point.
+- [x] Démarrage et fonctionnement signalés fonctionnels sur Surface Tab (rapport utilisateur, non instrumenté).
+- [ ] Compilation, puis QEMU BIOS/UEFI et validation matérielle complète de chaque point (matrice).
 
 ## Autres travaux avant livraison, dans l’ordre du plan
 

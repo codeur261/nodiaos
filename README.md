@@ -6,7 +6,7 @@ AIOS is a Linux built with Buildroot for **local AI inference** (llama.cpp). Boo
 
 It is designed so you are **never lost**: a custom terminal with offline help for every command, and a full-screen setup menu in the spirit of `raspi-config`. The console and installer are bilingual FR/EN (French is the default; `lang en` switches).
 
-**Status: functional and validated.** BIOS/UEFI boot, CPU inference without AVX, the SSH server, the Live installer and applications (C/C++, Python, Node, CMake) are validated under QEMU. Vulkan is validated on an Intel HD 630. Full physical-machine testing remains — see the [status table](#project-status).
+**Status: functional and validated.** BIOS/UEFI boot, CPU inference without AVX, the SSH server, the Live installer and applications (C/C++, Python, Node, CMake) are validated under QEMU. Vulkan is validated on an Intel HD 630. Physical boot/use was reported as functional on a Surface tablet (user report, not fully instrumented); broader hardware validation remains — see the [status table](#project-status).
 
 ---
 
@@ -147,7 +147,7 @@ AIOS is designed as a **dedicated AI machine**. The physical console logs in as 
 | --- | --- | --- | --- | --- |
 | BR2_EXTERNAL skeleton | yes | CPU | yes | no |
 | Kernel 6.18 | yes | 6.18.66 | yes | no |
-| BIOS/UEFI boot | yes | yes | yes | no |
+| BIOS/UEFI boot | yes | yes | yes | Surface Tab (user report) |
 | FR/EN text console | yes | integrated | BIOS/UEFI serial | no |
 | SSH client + server | yes | yes | server with key | no |
 | llama.cpp CPU | yes | yes | generation without AVX | no |
@@ -155,7 +155,7 @@ AIOS is designed as a **dedicated AI machine**. The physical console logs in as 
 | Model management | yes | integrated | menus, settings | no |
 | Embeddings / templates | yes | integrated | `api embed`, Jinja | no |
 | Stats and idle | yes | integrated | real KV, cgroup, wake | no |
-| Live and network installer | yes | yes | disposable disks | no |
+| Live and network installer | yes | yes | disposable disks | Surface Tab (user report) |
 | A/B update | deferred after V1.1 | no | no | no |
 
 Validations are documented in [`docs/validation.md`](docs/validation.md).

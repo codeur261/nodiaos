@@ -61,7 +61,7 @@ lecture seule, CFG et DATA en écriture, DHCP, connexion SSH par clé éphémèr
 avec `id` exécuté comme `aios` (UID 102), puis extinction de la VM.
 La clé publique a été ajoutée par console uniquement dans les copies de test.
 Journaux : `logs/boot-cpu-bios.log` et `logs/boot-cpu-uefi.log`.
-L'affichage physique et la persistance après redémarrage restent à tester.
+L'affichage physique et la persistance après redémarrage restent à tester sur une matrice matérielle complète. Démarrage/fonctionnement signalé sur une Surface Tab (rapport utilisateur, non instrumenté).
 
 **Contrôle intermédiaire (2026-12-11)** : `scripts/make-disk.sh` a produit une
 image GPT à six partitions avec le GRUB 2.12 de l’hôte. Avec le noyau hôte
