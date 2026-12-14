@@ -14,3 +14,8 @@
 __pycache__/
 *.pyc
 .opencode/
+
+# Internal planning/memory (kept local)
+/AGENTS.md
+/PLAN.md
+/MEMOIRE.md
