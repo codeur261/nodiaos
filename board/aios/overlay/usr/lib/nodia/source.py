@@ -24,6 +24,7 @@ APPS = DATA / 'apps'
 BUILD = APPS / '.build'
 LOGS = DATA / 'logs' / 'apps'
 JOBS_MAX = 4
+VERSION_META = '.aios-meta.json'
 
 
 def _name(name):
@@ -169,6 +170,40 @@ def _shell_join(args):
     return ' '.join("'" + a.replace("'", "'\\''") + "'" for a in args)
 
 
+def _activate(app, version, record):
+    """Publish code and metadata with one rename of current."""
+    current = app / 'current'
+    meta = app / 'meta.json'
+    target = app / version
+    require(target.parent == app and target.name == version and version != '..'
+            and target.is_dir() and not target.is_symlink(),
+            'Version invalide', 'Invalid version')
+    private = target / VERSION_META
+    require(not private.exists() or stat.S_IMODE(private.stat().st_mode) == 0o600,
+            'Nom réservé', 'Reserved filename')
+    record['active'] = version
+    save(private, json.dumps(record, indent=2))
+
+    # Migrate the old layout without changing the visible version or record.
+    with tempfile.TemporaryDirectory(dir=app, ignore_cleanup_errors=True) as tmp:
+        link = Path(tmp) / 'current'
+        link.symlink_to(version)
+        if not meta.is_symlink():
+            if current.is_symlink():
+                old = current.resolve()
+                previous = old / VERSION_META
+                require(old.parent == app and old != target,
+                        'Métadonnées en conflit', 'Conflicting metadata')
+                if not previous.exists():
+                    previous.hardlink_to(meta)
+                else:
+                    require(previous.samefile(meta), 'Nom réservé', 'Reserved filename')
+            alias = Path(tmp) / 'meta.json'
+            alias.symlink_to(Path('current') / VERSION_META)
+            alias.replace(meta)
+        link.replace(current)
+
+
 def build(name, spec):
     import app_service
     root()
@@ -199,25 +234,34 @@ def build(name, spec):
         os.chown(job, 0, 0)
         job.chmod(0o700)
         _check_tree(stage)
+        require(not (stage / VERSION_META).exists(), 'Nom réservé', 'Reserved filename')
         version = time.strftime('%Y%m%d-%H%M%S') + '-' + str(time.time_ns())
         dest = app / version
-        app.mkdir(exist_ok=True)
-        shutil.copytree(stage, dest, symlinks=True, copy_function=shutil.copyfile)
-        dest.chmod(0o755)
-        for file in dest.rglob('*'):
-            original = stage / file.relative_to(dest)
-            file.chmod(0o755 if file.is_dir() or original.stat().st_mode & 0o111 else 0o644)
-        link = app / 'current'
-        tmp = app / ('.current.' + version)
-        if tmp.is_symlink() or tmp.exists():
-            tmp.unlink()
-        tmp.symlink_to(version)
-        tmp.replace(link)
         meta = app / 'meta.json'
         record = json.loads(meta.read_text()) if meta.exists() else {}
         record.setdefault('installed', []).append(version)
-        record.update({'source': spec, 'method': method, 'active': version})
-        save(meta, json.dumps(record, indent=2))
+        record.update({'source': spec, 'method': method})
+        first = not app.exists()
+        # Publish a first install as a whole directory, so a failed attempt
+        # cannot leave an empty application blocking the next install.
+        folder = job / 'install' if first else app
+        folder.mkdir(exist_ok=True)
+        candidate = folder / version
+        candidate.mkdir()
+        try:
+            shutil.copytree(stage, candidate, symlinks=True, copy_function=shutil.copyfile,
+                            dirs_exist_ok=True)
+            candidate.chmod(0o755)
+            for file in candidate.rglob('*'):
+                original = stage / file.relative_to(candidate)
+                file.chmod(0o755 if file.is_dir() or original.stat().st_mode & 0o111 else 0o644)
+            _activate(folder, version, record)
+            if first:
+                folder.rename(app)
+        except BaseException:
+            if (folder / 'current').resolve() != candidate:
+                shutil.rmtree(candidate, ignore_errors=True)
+            raise
         print(tr('Installé :', 'Installed:'), dest)
         return dest
     finally:
@@ -251,6 +295,7 @@ def _run(job, src, method, cmds, uid, gid):
 
 
 def manage(action, args):
+    # main.py holds control.lock for install, update, remove and rollback.
     mounted(DATA)
     if action in ('', 'list', 'installed'):
         for app in sorted(APPS.iterdir()) if APPS.is_dir() else []:
@@ -289,11 +334,5 @@ def manage(action, args):
                     if (app / v).is_dir() and v != record.get('active')]
         require(versions, 'Aucune version de secours', 'No fallback version')
         target = sorted(versions)[-1]
-        tmp = app / ('.current.' + target)
-        if tmp.is_symlink() or tmp.exists():
-            tmp.unlink()
-        tmp.symlink_to(target)
-        tmp.replace(app / 'current')
-        record['active'] = target
-        save(meta, json.dumps(record, indent=2))
+        _activate(app, target, record)
         print(tr('Retour à', 'Rolled back to'), target)

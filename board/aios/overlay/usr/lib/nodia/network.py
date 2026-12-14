@@ -193,7 +193,8 @@ def wifi_process(iface):
 
 
 def control(iface, *args):
-    require(output("wpa_cli", "-i", iface, *args) == "OK",
+    reply = subprocess.check_output(["wpa_cli", "-i", iface, *args], text=True, timeout=5)
+    require(reply.strip() == "OK",
             "Commande Wi-Fi refusée", "Wi-Fi command rejected")
 
 
@@ -212,18 +213,35 @@ def start_wifi(iface, *, dhcp=True, selected=None):
     else:
         control(iface, "reconfigure")
         control(iface, "reconnect")
+    try:
+        if selected is not None:
+            control(iface, "select_network", str(selected))
+        _wait_wifi(iface, selected)
+    except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        if selected is not None:
+            try:
+                control(iface, 'enable_network', 'all')
+            except (OSError, ValueError, subprocess.SubprocessError) as cleanup:
+                raise error from cleanup
+        raise
     if selected is not None:
-        control(iface, "select_network", str(selected))
+        control(iface, 'enable_network', 'all')
+    if dhcp:
+        stop_dhcp(iface)
+        run(*dhcp_args(iface))
+
+
+def _wait_wifi(iface, selected):
+    deadline = time.monotonic() + 20
     for _ in range(40):
-        state = subprocess.run(["wpa_cli", "-i", iface, "status"], capture_output=True, text=True)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        state = subprocess.run(["wpa_cli", "-i", iface, "status"], capture_output=True,
+                               text=True, timeout=min(5, remaining))
         fields = dict(line.split('=', 1) for line in state.stdout.splitlines() if '=' in line)
         if state.returncode == 0 and fields.get('wpa_state') == 'COMPLETED' and (
                 selected is None or fields.get('id') == str(selected)):
-            if selected is not None:
-                control(iface, 'enable_network', 'all')
-            if dhcp:
-                stop_dhcp(iface)
-                run(*dhcp_args(iface))
             return
         time.sleep(.5)
     raise ValueError(tr("Wi-Fi non connecté : vérifiez le mot de passe et le signal",

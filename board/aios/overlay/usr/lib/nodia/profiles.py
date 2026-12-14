@@ -123,7 +123,7 @@ def config(*, replace=None):
     return values, bounds
 
 
-def check_settings(values):
+def check_settings(values, *, enforce_memory=True):
     require(values['ubatch'] <= values['batch'], 'ubatch doit être ≤ batch', 'ubatch must be ≤ batch')
     require(values['kv-v'] == 'f16' or values['flash'] != 'off',
             'Le cache V quantifié exige Flash Attention', 'Quantized V cache requires Flash Attention')
@@ -136,10 +136,21 @@ def check_settings(values):
     if CURRENT.is_file():
         info = metadata(CURRENT)
         plan = estimate(info, values)
-        if plan:
-            require(plan['kv'] < values['memory'] * MIB or values['backend'] == 'vulkan' and
-                    values['kv-device'] == 'auto',
-                    'Cache KV trop grand pour la limite RAM', 'KV cache exceeds RAM limit')
+        if enforce_memory:
+            # Auto must also fit the CPU fallback. Only explicit GPU offload
+            # can exclude the KV cache from the host budget.
+            needed = plan['total'] if plan else info['weights']
+            if plan and values['backend'] == 'vulkan' and values['gpu-layers'] > info['block_count']:
+                # Full offload requested, including the output layer. Actual
+                # GPU residency still depends on the model and driver.
+                needed = plan['scratch']
+                if values['kv-device'] == 'cpu':
+                    needed += plan['kv']
+            limit = values['memory']
+            mib = (needed + MIB - 1) // MIB
+            require(needed <= limit * MIB,
+                    f'RAM estimée : {mib} Mio, limite : {limit} Mio. Voir ai estimate.',
+                    f'Estimated RAM: {mib} MiB, limit: {limit} MiB. See ai estimate.')
         return info
 
 

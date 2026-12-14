@@ -59,7 +59,7 @@ def vulkan_gpu():
 def configure(action, args):
     values, bounds = config()
     if action == 'estimate':
-        info = check_settings(values)
+        info = check_settings(values, enforce_memory=False)
         require(info, 'Sélectionnez un modèle', 'Select a model')
         report(info, values)
         proj = projector(CURRENT.resolve())
@@ -406,7 +406,7 @@ def api(action, args):
               '|', tr('En attente :', 'Queued:'), int(metrics['llamacpp:requests_deferred']))
         print(tr('Tokens réutilisés :', 'Reused tokens:'), int(metrics['llamacpp:prompt_tokens_cached_total']))
         values, _ = config()
-        info = check_settings(values)
+        info = check_settings(values, enforce_memory=False)
         plan = estimate(info, values) if info else None
         if plan:
             print(tr('KV estimé :', 'KV estimate:'), f"{plan['kv']/MIB:.2f} MiB")
